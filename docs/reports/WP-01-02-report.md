@@ -2,7 +2,7 @@
 
 - **Authorised:** Bram, 16 Dec 2026 ("Proceed with the first work packages"), as part of M0 + M1.
 - **Model:** Claude Opus 5.5.
-- **Result:** both packages complete; 22 of 22 tests pass; Windows build produced by GitHub Actions.
+- **Result:** both packages complete; 22 of 22 tests pass; Windows Build 2 produced by GitHub Actions (Build 1 lacked its code folder and was replaced, see T-11).
 
 ## What you can see now
 

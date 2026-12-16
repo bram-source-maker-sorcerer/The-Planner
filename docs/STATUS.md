@@ -9,7 +9,7 @@
 | Navigation (A*) | Done, tested on 500 random routes |
 | Movement, guests, bartender, night watchman patrol | Done (scripted behaviours) |
 | Viewer: 3/4 diorama, blueprint, overlay, HUD, camera, pause/speed, character info | Done (placeholder art) |
-| Windows build | Built by GitHub Actions, published as release "Build N" |
+| Windows build | Build 2 (GitHub release "build-2"), also in Documents\The Planner\Builds\Build 2 |
 | Planning, crew decisions, orders, report | Not started (WP-3 to WP-6) |
 
 Reports: `docs/reports/`.
