@@ -54,8 +54,11 @@ jobs:
         run: |
           mkdir -p build/windows
           "$GODOT" --headless --path game --export-release "Windows Desktop" ../build/windows/ThePlanner.exe
-          test -f build/windows/ThePlanner.exe
           ls -la build/windows
+          test -f build/windows/ThePlanner.exe
+          # A C# game cannot start without its code folder: fail the build if it is missing.
+          test -f build/windows/data_ThePlanner_windows_x86_64/ThePlanner.dll
+          test -f build/windows/data_ThePlanner_windows_x86_64/Planner.Sim.dll
       - name: Package
         run: |
           cp docs/PLAYTEST.md build/windows/HOW-TO-PLAY.md

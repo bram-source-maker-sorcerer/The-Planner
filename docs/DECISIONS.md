@@ -37,4 +37,5 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | T-07 | 2026-12-16 | Mission maps and missions are data files embedded in `Planner.Sim` (JSON) | New content without code changes; no file-path issues in exported builds |
 | T-08 | 2026-12-16 | Self-contained test runner (no NuGet packages) | Runs anywhere the SDK is installed, including the development cloud workspace |
 | T-09 | 2026-12-16 | Windows builds produced by GitHub Actions and published as GitHub releases "Build N" | The development workspace cannot download Windows runtime packages; CI can |
+| T-11 | 2026-12-16 | `game/ThePlanner.sln` kept in the repository; CI fails if the exported build lacks its C# code folder | Godot's C# export needs a solution file next to the project; Build 1 was published without code and would not start |
 | T-10 | 2026-12-16 | Pause and speed are viewing controls and are not written to the mission event log; orders (WP-5) will be | Keeps "same plan + seed = same mission" true at every speed |
