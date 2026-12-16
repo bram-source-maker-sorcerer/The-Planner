@@ -1,0 +1,11 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+  <!-- Godot viewer: draws the simulation and passes the player's input on. Game rules live in Planner.Sim. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>ThePlanner</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\Planner.Sim\Planner.Sim.csproj" />
+  </ItemGroup>
+</Project>

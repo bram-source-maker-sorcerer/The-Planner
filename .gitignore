@@ -1,0 +1,15 @@
+# Build outputs
+bin/
+obj/
+build/
+*.zip
+# Godot
+game/.godot/
+game/.import/
+*.translation
+# OS / editors
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/

@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/game/">
+    <Project Path="game/ThePlanner.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Planner.Sim/Planner.Sim.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Planner.Sim.Tests/Planner.Sim.Tests.csproj" />
+  </Folder>
+</Solution>

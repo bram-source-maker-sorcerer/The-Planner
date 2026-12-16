@@ -1,0 +1,40 @@
+# Decisions log
+
+Approved decisions take precedence over earlier proposals. Never silently removed or redefined.
+
+## Director decisions (vision document)
+
+| ID | Decision |
+| --- | --- |
+| TP-01 | Detailed 2D execution environments combined with blueprint-based planning |
+| TP-02 | A fictional city (San Corvo) in 1979 |
+| TP-03 | Objective dependencies combined with optional timing |
+| TP-04 | Contextual high-level instructions during autonomous execution |
+| TP-05 | A persistent organization with an optional campaign |
+| TP-06 | A persistent management base with expandable facilities |
+
+## Director decisions (TA-01, 16 Dec 2026)
+
+| ID | Decision |
+| --- | --- |
+| D1 | Execution camera: 3/4 top-down diorama on the same map as the blueprint |
+| D2 | Placeholder art (code-drawn, final palette) until the fun gate; art pipeline chosen at M5 |
+| D3 | No weapons or injuries; crew can be spotted, detained (unavailable for a while) or flee; missions can partly succeed |
+| D4 | Orders travel through a channel (radio, lookout, line of sight), arrive with a short delay, and crew traits affect how they are followed; no fixed limit. Channel quality also depends on planning setup choices and, later, HQ-unlocked equipment |
+| — | Engine Godot 4.8 (.NET) with C#; repository `bram-source-maker-sorcerer/The-Planner`; local copy in Documents\The Planner (16 Dec 2026) |
+| — | M0 + M1 authorised (16 Dec 2026): "Proceed with the first work packages" |
+
+## Technical decisions (Claude, technical lead)
+
+| ID | Date | Decision | Why |
+| --- | --- | --- | --- |
+| T-01 | 2026-12-16 | Godot 4.8-stable .NET + .NET 10 SDK (`global.json`), renderer GL Compatibility | Same stack as the Director's other project; GL Compatibility runs on any PC and in automated screenshot checks |
+| T-02 | 2026-12-16 | Engine-free simulation library `Planner.Sim`; Godot project `game/` only draws and passes input | Rules testable in milliseconds; art can change freely |
+| T-03 | 2026-12-16 | Fixed 10 ticks per game second; integer positions (1 tile = 1000 units) | Identical results on every machine and at every speed |
+| T-04 | 2026-12-16 | PCG32 random numbers with one independent stream per character/system (`Fork`) | A new roll in one system never changes another system's luck |
+| T-05 | 2026-12-16 | Event log with cause text and cause links is the single source of truth for the after-action report | Report can never disagree with what happened |
+| T-06 | 2026-12-16 | Grid A* (straight 10 / diagonal 14), no corner cutting, doorways only crossed straight, fixed tie-break order | Predictable, readable routes |
+| T-07 | 2026-12-16 | Mission maps and missions are data files embedded in `Planner.Sim` (JSON) | New content without code changes; no file-path issues in exported builds |
+| T-08 | 2026-12-16 | Self-contained test runner (no NuGet packages) | Runs anywhere the SDK is installed, including the development cloud workspace |
+| T-09 | 2026-12-16 | Windows builds produced by GitHub Actions and published as GitHub releases "Build N" | The development workspace cannot download Windows runtime packages; CI can |
+| T-10 | 2026-12-16 | Pause and speed are viewing controls and are not written to the mission event log; orders (WP-5) will be | Keeps "same plan + seed = same mission" true at every speed |

@@ -1,0 +1,69 @@
+# Runs the simulation tests on every push, then builds the Windows version of the game and publishes it
+# as a GitHub release ("Build N") so the Director can download and play it without installing anything.
+name: Test and build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_RELEASE: "4.8-stable"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Simulation tests
+        run: dotnet run -c Release --project tests/Planner.Sim.Tests | tee test-results.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results.txt
+
+  windows-build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Download Godot and export templates
+        run: |
+          base=https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE}
+          curl -sSL -o godot.zip "$base/Godot_v${GODOT_RELEASE}_mono_linux_x86_64.zip"
+          curl -sSL -o templates.tpz "$base/Godot_v${GODOT_RELEASE}_mono_export_templates.tpz"
+          unzip -q godot.zip -d godot
+          unzip -q templates.tpz -d tpl
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable.mono"
+          mkdir -p "$dest"
+          mv tpl/templates/* "$dest/"
+          echo "GODOT=$(ls -d $PWD/godot/*/Godot_v*_mono_linux.x86_64)" >> $GITHUB_ENV
+      - name: Import project
+        run: timeout 600 "$GODOT" --headless --path game --import || true
+      - name: Export Windows build
+        run: |
+          mkdir -p build/windows
+          "$GODOT" --headless --path game --export-release "Windows Desktop" ../build/windows/ThePlanner.exe
+          test -f build/windows/ThePlanner.exe
+          ls -la build/windows
+      - name: Package
+        run: |
+          cp docs/PLAYTEST.md build/windows/HOW-TO-PLAY.md
+          cd build && zip -qr "../ThePlanner-build-${{ github.run_number }}-windows.zip" windows
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" "ThePlanner-build-${{ github.run_number }}-windows.zip" \
+            --title "Build ${{ github.run_number }}" --prerelease \
+            --notes "Automatic build of commit ${GITHUB_SHA::7}. Unzip and double-click ThePlanner.exe."
