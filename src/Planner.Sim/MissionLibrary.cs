@@ -2,12 +2,17 @@ using System.Reflection;
 using System.Text.Json;
 using Planner.Sim.Agents;
 using Planner.Sim.Core;
+using Planner.Sim.Planning;
 using Planner.Sim.World;
 
 namespace Planner.Sim;
 
 /// <summary>A mission's starting setup: its map, its people and when it starts. Loaded from data files.</summary>
-public sealed record MissionDefinition(string Id, string Name, MissionMap Map, int StartSecondOfDay, IReadOnlyList<AgentSpec> Agents);
+public sealed record MissionDefinition(string Id, string Name, MissionMap Map, int StartSecondOfDay, IReadOnlyList<AgentSpec> Agents,
+    IReadOnlyList<ObjectiveDef> Objectives, string Briefing)
+{
+    public IEnumerable<AgentSpec> Crew => Agents.Where(a => a.Role == AgentRole.Crew);
+}
 
 public sealed record AgentSpec(string Name, AgentRole Role, string Specialty, Traits Traits, double TilesPerSecond, string Spawn, BehaviourSpec Behaviour);
 
@@ -54,7 +59,21 @@ public static class MissionLibrary
             map.Point(a.Spawn);
             foreach (var s in a.Behaviour.Stops ?? []) map.Point(s.Point);
         }
-        return new MissionDefinition(dto.Id, dto.Name, map, SimClock.ParseTimeOfDay(dto.StartTime), agents);
+        var objectives = (dto.Objectives ?? []).Select(o => new ObjectiveDef(
+            o.Id, o.Title, o.Description ?? "", o.Point, SimClock.SecondsToTicks(o.WorkSeconds),
+            o.Requirement is { } r ? new Requirement(r.Trait, r.Min, r.Hard) : null,
+            o.OpensDoor is { } d ? new GridPos(d.X, d.Y) : null,
+            o.Requires ?? [], o.SameAssigneeAs, o.Primary)).ToList();
+        var ids = objectives.Select(o => o.Id).ToHashSet();
+        foreach (var o in objectives)
+        {
+            map.Point(o.Point);
+            foreach (var r in o.Requires)
+                if (!ids.Contains(r)) throw new FormatException($"Objective '{o.Id}' requires unknown objective '{r}'.");
+            if (o.SameAssigneeAs is { } same && !ids.Contains(same)) throw new FormatException($"Objective '{o.Id}' refers to unknown '{same}'.");
+            if (o.OpensDoor is { } door && map.TileAt(door) != TileKind.LockedDoor) throw new FormatException($"Objective '{o.Id}' opens {door}, which is not a locked door.");
+        }
+        return new MissionDefinition(dto.Id, dto.Name, map, SimClock.ParseTimeOfDay(dto.StartTime), agents, objectives, dto.Briefing ?? "");
     }
 
     internal static IBehaviour CreateBehaviour(BehaviourSpec spec) => spec.Kind switch
@@ -63,6 +82,7 @@ public static class MissionLibrary
         "route" => new RouteBehaviour(
             (spec.Stops ?? []).Select(s => new RouteStop(s.Point, SimClock.SecondsToTicks(s.WaitSeconds), s.Intention)).ToList(),
             spec.Loop, spec.Cause ?? "following orders"),
+        "plan" => new PlanBehaviour(),
         "wander" => new WanderBehaviour(spec.Rooms ?? [], SimClock.SecondsToTicks(spec.WaitMin), SimClock.SecondsToTicks(spec.WaitMax)),
         _ => throw new FormatException($"Unknown behaviour kind '{spec.Kind}'."),
     };
@@ -77,7 +97,10 @@ public static class MissionLibrary
     private sealed record MapDto(string Id, string Name, int TileSize, List<string> Rows, List<RoomDto> Rooms, Dictionary<string, PointDto> Points);
     private sealed record RoomDto(string Name, string Kind, int X0, int Y0, int X1, int Y1);
     private sealed record PointDto(int X, int Y);
-    private sealed record MissionDto(string Id, string Name, string Map, string StartTime, List<AgentDto> Agents);
+    private sealed record MissionDto(string Id, string Name, string Map, string StartTime, string? Briefing, List<AgentDto> Agents, List<ObjectiveDto>? Objectives);
+    private sealed record ObjectiveDto(string Id, string Title, string? Description, string Point, double WorkSeconds, RequirementDto? Requirement,
+        PointDto? OpensDoor, List<string>? Requires, string? SameAssigneeAs, bool Primary);
+    private sealed record RequirementDto(string Trait, int Min, bool Hard);
     private sealed record AgentDto(string Name, string Role, string? Specialty, Traits? Traits, double TilesPerSecond, string Spawn, BehaviourDto Behaviour);
     private sealed record BehaviourDto(string Kind, List<StopSpec>? Stops, bool Loop, List<string>? Rooms, double WaitMin, double WaitMax, string? Intention, string? Cause);
 }

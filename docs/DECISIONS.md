@@ -23,6 +23,7 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | D4 | Orders travel through a channel (radio, lookout, line of sight), arrive with a short delay, and crew traits affect how they are followed; no fixed limit. Channel quality also depends on planning setup choices and, later, HQ-unlocked equipment |
 | — | Engine Godot 4.8 (.NET) with C#; repository `bram-source-maker-sorcerer/The-Planner`; local copy in Documents\The Planner (16 Dec 2026) |
 | — | M0 + M1 authorised (16 Dec 2026): "Proceed with the first work packages" |
+| — | Working model (16 Dec 2026): builds proceed with only the Director's approval; feedback is asked from the Director directly; ChatGPT only for an independent review when the Director asks |
 
 ## Technical decisions (Claude, technical lead)
 
@@ -38,4 +39,8 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | T-08 | 2026-12-16 | Self-contained test runner (no NuGet packages) | Runs anywhere the SDK is installed, including the development cloud workspace |
 | T-09 | 2026-12-16 | Windows builds produced by GitHub Actions and published as GitHub releases "Build N" | The development workspace cannot download Windows runtime packages; CI can |
 | T-11 | 2026-12-16 | `game/ThePlanner.sln` kept in the repository; CI fails if the exported build lacks its C# code folder | Godot's C# export needs a solution file next to the project; Build 1 was published without code and would not start |
+| T-12 | 2026-12-16 | Objectives are mission data; the player's plan holds assignments, priority order, extra "waits for" links and optional start times | Plans stay readable and need no programming (vision §7) |
+| T-13 | 2026-12-16 | Plan check = plain-language checks + a full dry run of the mission; the dry run decides "Ready" | The verdict always matches what will happen (500-plan test: 0 mismatches) |
+| T-14 | 2026-12-16 | Crew assigned beyond a required skill stay put instead of pretending; weaker soft skills make work slower | Unsuitable crew choices show up as understandable outcomes (vision §10) |
+| T-15 | 2026-12-16 | "Start anyway" is allowed with problems | Learning from failure is part of the game (vision §2, §16) |
 | T-10 | 2026-12-16 | Pause and speed are viewing controls and are not written to the mission event log; orders (WP-5) will be | Keeps "same plan + seed = same mission" true at every speed |

@@ -1,6 +1,7 @@
 using Godot;
 using Planner.Sim;
 using Planner.Sim.Agents;
+using Planner.Sim.Planning;
 using Planner.Sim.World;
 
 namespace ThePlanner;
@@ -28,6 +29,12 @@ public partial class WorldView : Node2D
     public ViewMode Mode { get; set; } = ViewMode.Diorama;
     public Agent? Selected { get; set; }
 
+    /// <summary>The plan to draw while planning (markers and waits-for arrows).</summary>
+    public Plan? PlanToShow { get; set; }
+    public string? HighlightObjective { get; set; }
+
+    private ObjectiveTracker? Tracker => _host.Sim.Objectives;
+
     private MissionMap Map => _host.Sim.Map;
 
     public void Init(SimHost host)
@@ -45,6 +52,7 @@ public partial class WorldView : Node2D
         if (Mode == ViewMode.Blueprint)
         {
             DrawBlueprint(1f);
+            DrawObjectives(arrows: true);
             DrawAgents(blueprintStyle: true);
             return;
         }
@@ -55,10 +63,13 @@ public partial class WorldView : Node2D
         if (!overlay)
         {
             DrawRoomLabels();
+            DrawObjectives(arrows: false);
+            DrawBubbles();
             return;
         }
         // Overlay: the blueprint lies over the building, people and their thoughts stay on top.
         DrawBlueprint(0.5f);
+        DrawObjectives(arrows: true);
         foreach (var a in _host.Sim.Agents.OrderBy(a => a.Y)) DrawAgent(a, AgentScreenPos(a));
         DrawBubbles();
     }
@@ -145,8 +156,6 @@ public partial class WorldView : Node2D
             if (includeAgents && byRow.TryGetValue(y, out var agents))
                 foreach (var (agent, pos) in agents) DrawAgent(agent, pos);
         }
-        // Thought bubbles last, so walls never hide them.
-        if (includeAgents) DrawBubbles();
     }
 
     private void DrawBubbles()
@@ -301,17 +310,97 @@ public partial class WorldView : Node2D
         DrawString(_font, new Vector2(Px, size.Y - Px * 0.4f), $"{Map.Name.ToUpperInvariant()} · GROUND FLOOR · 1 SQUARE = 1 TILE", HorizontalAlignment.Left, -1, 14, line);
     }
 
+    // ---------- Objectives ----------
+
+    private void DrawObjectives(bool arrows)
+    {
+        var plan = Tracker?.Plan ?? PlanToShow;
+        if (plan is null) return;
+        var mission = _host.Sim.Mission;
+        var pos = new Dictionary<string, Vector2>();
+        foreach (var group in mission.Objectives.GroupBy(o => o.Point))
+        {
+            var list = group.ToList();
+            var c = TileCenter(Map.Point(group.Key)) + new Vector2(0, -Px * 0.9f);
+            for (int i = 0; i < list.Count; i++) pos[list[i].Id] = c + new Vector2((i - (list.Count - 1) / 2f) * 34, 0);
+        }
+
+        if (arrows)
+            foreach (var o in mission.Objectives)
+            {
+                foreach (var r in o.Requires) Arrow(pos[r], pos[o.Id], Palette.Mustard, dashed: true, o.Id);
+                foreach (var w in plan.WaitsFor(o.Id)) Arrow(pos[w], pos[o.Id], Palette.Cream, dashed: false, o.Id);
+            }
+
+        for (int i = 0; i < mission.Objectives.Count; i++)
+        {
+            var o = mission.Objectives[i];
+            var p = pos[o.Id];
+            var who = plan.AssigneeOf(o.Id);
+            var state = Tracker?.StateOf(o.Id);
+            bool highlight = HighlightObjective == o.Id;
+            float r = highlight ? 17 : 14;
+            if (highlight) DrawCircle(p, r + 8, Palette.Mustard with { A = 0.35f });
+            var fill = who is null ? new Color(0.25f, 0.24f, 0.23f) : Palette.CrewColor(who);
+            if (state == ObjectiveState.Done) fill = Palette.Good;
+            DrawCircle(p, r + 2, Palette.Ink);
+            DrawCircle(p, r, fill);
+            if (state == ObjectiveState.Active)
+            {
+                float t = (float)(Time.GetTicksMsec() % 1000) / 1000f;
+                DrawArc(p, r + 4 + 6 * t, 0, Mathf.Tau, 24, Palette.Cream with { A = 1 - t }, 2);
+            }
+            if (o.Primary) DrawArc(p, r + 4, 0, Mathf.Tau, 24, Palette.Mustard, 2.5f);
+            string label = state == ObjectiveState.Done ? UiKit.Glyph("✓", "ok") : (i + 1).ToString();
+            DrawString(_font, p + new Vector2(-15, 6), label, HorizontalAlignment.Center, 30, 16, Palette.Ink);
+            if (highlight)
+            {
+                var text = o.Title + (who is null ? "" : $" ({who})");
+                DrawString(_font, p + new Vector2(-110, r + 18), text, HorizontalAlignment.Center, 220, 12,
+                    Mode == ViewMode.Diorama ? Palette.Cream : Palette.BlueprintLine);
+            }
+        }
+    }
+
+    private void Arrow(Vector2 from, Vector2 to, Color color, bool dashed, string targetId)
+    {
+        var dir = (to - from).Normalized();
+        var a = from + dir * 18;
+        var b = to - dir * 20;
+        if (a.DistanceTo(b) < 4) return;
+        float alpha = HighlightObjective is null || HighlightObjective == targetId ? 0.95f : 0.35f;
+        var c = color with { A = alpha };
+        if (dashed) DrawDashedLine(a, b, c, 2.5f, 9);
+        else DrawLine(a, b, c, 2.5f);
+        var side = new Vector2(-dir.Y, dir.X);
+        DrawColoredPolygon([b + dir * 4, b - dir * 10 + side * 6, b - dir * 10 - side * 6], c);
+    }
+
     private bool IsWall(int x, int y) => x >= 0 && y >= 0 && x < Map.Width && y < Map.Height && Map.TileAt(x, y) == TileKind.Wall;
 
     private void DrawAgents(bool blueprintStyle)
     {
+        // Crew sharing a spot (e.g. all at the car park before the job) are fanned out so each stays readable.
+        var crewAtTile = new Dictionary<GridPos, int>();
         foreach (var a in _host.Sim.Agents)
         {
             var pos = AgentScreenPos(a);
-            var c = a.Role == AgentRole.Crew ? Palette.AgentColor(a) : Palette.BlueprintLine with { A = 0.5f };
-            DrawCircle(pos, a.Role == AgentRole.Crew ? 9 : 6, c);
-            if (a.Role == AgentRole.Crew)
-                DrawString(_font, pos + new Vector2(-60, 24), a.Name.ToUpperInvariant(), HorizontalAlignment.Center, 120, 13, Palette.BlueprintLine);
+            if (a.Role != AgentRole.Crew)
+            {
+                DrawCircle(pos, 6, Palette.BlueprintLine with { A = 0.5f });
+                continue;
+            }
+            var tile = a.Tile(Map);
+            int k = crewAtTile.TryGetValue(tile, out var n) ? n : 0;
+            crewAtTile[tile] = k + 1;
+            pos += new Vector2(k * 24, 0);
+            DrawCircle(pos, 10, Palette.AgentColor(a));
+            DrawString(_font, pos + new Vector2(-10, 5), a.Name[..1], HorizontalAlignment.Center, 20, 13, Palette.Ink);
+        }
+        if (PlanToShow != null && Tracker is null)
+        {
+            var start = _host.Sim.Agents.First(a => a.Role == AgentRole.Crew);
+            DrawString(_font, AgentScreenPos(start) + new Vector2(-30, 28), "CREW STARTS HERE", HorizontalAlignment.Left, -1, 12, Palette.BlueprintLine);
         }
     }
 
@@ -329,6 +418,20 @@ public partial class WorldView : Node2D
         float x = Mathf.Lerp(a.PrevX, a.X, t) * scale;
         float y = Mathf.Lerp(a.PrevY, a.Y, t) * scale;
         return new Vector2(x, y);
+    }
+
+    /// <summary>The objective marker under the mouse while planning, if any.</summary>
+    public string? ObjectiveAt(Vector2 worldPos)
+    {
+        var mission = _host.Sim.Mission;
+        foreach (var group in mission.Objectives.GroupBy(o => o.Point))
+        {
+            var list = group.ToList();
+            var c = TileCenter(Map.Point(group.Key)) + new Vector2(0, -Px * 0.9f);
+            for (int i = 0; i < list.Count; i++)
+                if ((c + new Vector2((i - (list.Count - 1) / 2f) * 34, 0)).DistanceTo(worldPos) < 18) return list[i].Id;
+        }
+        return null;
     }
 
     public Agent? AgentAt(Vector2 worldPos)

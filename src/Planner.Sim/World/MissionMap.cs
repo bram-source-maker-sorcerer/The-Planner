@@ -84,6 +84,31 @@ public sealed class MissionMap
             if (!IsWalkable(p, 0)) throw new FormatException($"Point '{pointName}' at {p} is not walkable.");
     }
 
+    private MissionMap(MissionMap other)
+    {
+        Id = other.Id;
+        Name = other.Name;
+        TileSize = other.TileSize;
+        Width = other.Width;
+        Height = other.Height;
+        _tiles = (TileKind[])other._tiles.Clone();
+        _lockTier = (byte[])other._lockTier.Clone();
+        Rooms = other.Rooms;
+        Points = other.Points;
+    }
+
+    /// <summary>An independent copy, so doors opened in one mission run never affect another run.</summary>
+    public MissionMap Clone() => new(this);
+
+    /// <summary>Turns a locked door into an ordinary door (after a crew member has worked the lock).</summary>
+    public void UnlockDoor(GridPos p)
+    {
+        int i = p.Y * Width + p.X;
+        if (_tiles[i] != TileKind.LockedDoor) return;
+        _tiles[i] = TileKind.Door;
+        _lockTier[i] = 0;
+    }
+
     public bool InBounds(GridPos p) => p.X >= 0 && p.Y >= 0 && p.X < Width && p.Y < Height;
 
     public TileKind TileAt(GridPos p) => _tiles[p.Y * Width + p.X];

@@ -1,66 +1,140 @@
 using Godot;
 using Planner.Sim;
+using Planner.Sim.Planning;
 
 namespace ThePlanner;
 
 /// <summary>
-/// Entry point. Creates the mission simulation, the world view, the camera and the HUD, and feeds real
-/// time into the simulation each frame.
+/// Entry point. Starts in planning (blueprint + plan panel); "Start the job" runs the mission with the plan
+/// in the living diorama; "Back to the plan" returns with the plan kept, so the player can improve it.
 ///
 /// Command-line options (after "--"), used for automated screenshots in package reports:
-///   --seed=N  --sim-seconds=S  --screenshot=path.png  --view=diorama|overlay|blueprint  --select=Name  --zoom=Z --focus=x,y
+///   --seed=N --plan=basic --start --sim-seconds=S --screenshot=path.png --view=diorama|overlay|blueprint
+///   --select=Name --objective=id --zoom=Z --focus=x,y
 /// </summary>
 public partial class Main : Node2D
 {
+    private MissionDefinition _mission = null!;
+    private Plan _plan = null!;
+    private ulong _seed;
     private SimHost _host = null!;
     private WorldView _world = null!;
-    private Hud _hud = null!;
     private Camera2D _camera = null!;
-    private Vector2 _panVelocity;
+    private Hud? _hud;
+    private PlanningPanel? _planning;
+    private CanvasLayer? _planBar;
+    private bool _executing;
 
     public override void _Ready()
     {
         var args = ParseArgs();
-        ulong seed = args.TryGetValue("seed", out var s) ? ulong.Parse(s) : 1979UL;
-
-        var sim = new Simulation(MissionLibrary.LoadMission("marina-club"), seed);
-        _host = new SimHost(sim);
+        _seed = args.TryGetValue("seed", out var s) ? ulong.Parse(s) : 1979UL;
+        _mission = MissionLibrary.LoadMission("marina-club");
+        _plan = args.TryGetValue("plan", out var p) && p == "basic"
+            ? PlanValidator.AutoAssign(_mission)
+            : new Plan(_mission.Objectives.Select(o => o.Id));
 
         _world = new WorldView();
-        _world.Init(_host);
         AddChild(_world);
-
         _camera = new Camera2D();
         AddChild(_camera);
         _camera.MakeCurrent();
-        FitCamera();
 
-        _hud = new Hud();
-        _hud.Init(_host);
-        _hud.ModeRequested = SetMode;
-        AddChild(_hud);
+        if (args.ContainsKey("start")) StartExecution();
+        else EnterPlanning();
 
         if (args.TryGetValue("screenshot", out var shotPath))
             _ = TakeScreenshotAndQuit(args, shotPath);
     }
 
+    // ---------- Planning ----------
+
+    private void EnterPlanning()
+    {
+        _executing = false;
+        _hud?.QueueFree();
+        _hud = null;
+        _host = new SimHost(new Simulation(_mission, _seed)); // a still picture of 21:00, nothing runs
+        _host.SetPaused(true);
+        _world.Init(_host);
+        _world.Mode = ViewMode.Blueprint;
+        _world.PlanToShow = _plan;
+        _world.Selected = null;
+
+        _planBar = new CanvasLayer { Layer = 10 };
+        var bar = UiKit.Panel();
+        bar.SetAnchorsPreset(Control.LayoutPreset.TopWide);
+        bar.OffsetBottom = 56;
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 14);
+        bar.AddChild(row);
+        row.AddChild(UiKit.Text(_mission.Name.ToUpperInvariant(), 20, Palette.Mustard));
+        row.AddChild(UiKit.Text("Planning · San Corvo, 1979 · the job starts at 21:00", 16, Palette.Cream.Darkened(0.25f)));
+        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        row.AddChild(UiKit.Text("Click a card or a marker · wheel to zoom · drag to pan", 13, Palette.Cream.Darkened(0.35f)));
+        _planBar.AddChild(bar);
+        AddChild(_planBar);
+
+        _planning = new PlanningPanel();
+        _planning.Init(_mission, _plan);
+        _planning.PlanChanged = RefreshPlan;
+        _planning.StartRequested = StartExecution;
+        _planning.SelectionChanged = id => _world.HighlightObjective = id;
+        AddChild(_planning);
+        RefreshPlan();
+        FitCamera();
+    }
+
+    private void RefreshPlan()
+    {
+        var check = PlanValidator.Check(_mission, _plan, _seed);
+        _planning?.Show(check);
+    }
+
+    // ---------- Execution ----------
+
+    private void StartExecution()
+    {
+        _executing = true;
+        _planning?.QueueFree();
+        _planning = null;
+        _planBar?.QueueFree();
+        _planBar = null;
+        _hud?.QueueFree();
+
+        _host = new SimHost(new Simulation(_mission, _seed, _plan));
+        _world.Init(_host);
+        _world.Mode = ViewMode.Diorama;
+        _world.PlanToShow = null;
+        _world.HighlightObjective = null;
+        _world.Selected = null;
+
+        _hud = new Hud();
+        _hud.Init(_host);
+        _hud.ModeRequested = SetMode;
+        _hud.BackToPlanRequested = () => Callable.From(EnterPlanning).CallDeferred();
+        _hud.WatchAgainRequested = () => Callable.From(StartExecution).CallDeferred();
+        AddChild(_hud);
+        FitCamera();
+    }
+
     public override void _Process(double delta)
     {
-        _host.Advance(delta);
+        if (_executing) _host.Advance(delta);
         var pan = Vector2.Zero;
         if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) pan.X -= 1;
         if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) pan.X += 1;
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) pan.Y -= 1;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) pan.Y += 1;
         _camera.Position += pan * (float)delta * 900f / _camera.Zoom.X;
-        _hud.Refresh(_world.Selected);
+        _hud?.Refresh(_world.Selected);
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
         switch (e)
         {
-            case InputEventKey { Pressed: true, Echo: false } k:
+            case InputEventKey { Pressed: true, Echo: false } k when _executing:
                 switch (k.Keycode)
                 {
                     case Key.Space: _host.TogglePause(); break;
@@ -72,12 +146,20 @@ public partial class Main : Node2D
                     case Key.Escape: _world.Selected = null; break;
                 }
                 break;
+            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.F }:
+                FitCamera();
+                break;
             case InputEventMouseButton { Pressed: true } mb:
                 if (mb.ButtonIndex == MouseButton.WheelUp) ZoomAt(1.12f);
                 else if (mb.ButtonIndex == MouseButton.WheelDown) ZoomAt(1 / 1.12f);
-                else if (mb.ButtonIndex == MouseButton.Left) _world.Selected = _world.AgentAt(GetGlobalMousePosition());
+                else if (mb.ButtonIndex == MouseButton.Left)
+                {
+                    if (_executing) _world.Selected = _world.AgentAt(GetGlobalMousePosition());
+                    else _planning?.Select(_world.ObjectiveAt(GetGlobalMousePosition()));
+                }
                 break;
-            case InputEventMouseMotion mm when (mm.ButtonMask & (MouseButtonMask.Right | MouseButtonMask.Middle)) != 0:
+            case InputEventMouseMotion mm when (mm.ButtonMask & (MouseButtonMask.Right | MouseButtonMask.Middle | MouseButtonMask.Left)) != 0:
+                if (_executing && (mm.ButtonMask & MouseButtonMask.Left) != 0) break;
                 _camera.Position -= mm.Relative / _camera.Zoom.X;
                 break;
         }
@@ -86,7 +168,7 @@ public partial class Main : Node2D
     private void SetMode(ViewMode mode)
     {
         _world.Mode = mode;
-        _hud.Mode = mode;
+        if (_hud != null) _hud.Mode = mode;
     }
 
     private void ZoomAt(float factor)
@@ -97,16 +179,16 @@ public partial class Main : Node2D
         _camera.Position += before - GetGlobalMousePosition();
     }
 
-    /// <summary>Fits the whole map into the screen area left free by the top bar and the event panel.</summary>
+    /// <summary>Fits the whole map into the screen area left free by the top bar and the side panel.</summary>
     private void FitCamera()
     {
         var view = GetViewportRect().Size;
-        const float rightPanel = 450f, topBar = 64f, margin = 24f;
+        float rightPanel = _executing ? 450f : PlanningPanel.Width + 16f;
+        const float topBar = 64f, margin = 24f;
         var free = new Vector2(view.X - rightPanel - margin * 2, view.Y - topBar - margin * 2);
         var size = _world.WorldSize + new Vector2(0, WorldView.Px);
         float z = Mathf.Min(free.X / size.X, free.Y / size.Y);
         _camera.Zoom = new Vector2(z, z);
-        // Centre of the free area, expressed as an offset from the screen centre, converted to world units.
         var freeCenter = new Vector2(margin + free.X / 2, topBar + margin + free.Y / 2);
         var offset = (freeCenter - view / 2) / z;
         _camera.Position = _world.WorldSize / 2 + new Vector2(0, -WorldView.Px / 2) - offset;
@@ -114,12 +196,16 @@ public partial class Main : Node2D
 
     private async System.Threading.Tasks.Task TakeScreenshotAndQuit(Dictionary<string, string> args, string path)
     {
-        _host.SetPaused(true);
-        if (args.TryGetValue("sim-seconds", out var secs))
-            _host.Sim.Run((int)(double.Parse(secs, System.Globalization.CultureInfo.InvariantCulture) * Planner.Sim.Core.SimClock.TicksPerSecond));
+        if (_executing)
+        {
+            _host.SetPaused(true);
+            if (args.TryGetValue("sim-seconds", out var secs))
+                _host.Sim.Run((int)(double.Parse(secs, System.Globalization.CultureInfo.InvariantCulture) * Planner.Sim.Core.SimClock.TicksPerSecond));
+        }
         if (args.TryGetValue("view", out var v))
             SetMode(v switch { "overlay" => ViewMode.DioramaWithBlueprint, "blueprint" => ViewMode.Blueprint, _ => ViewMode.Diorama });
         if (args.TryGetValue("select", out var who)) _world.Selected = _host.Sim.FindAgent(who);
+        if (args.TryGetValue("objective", out var obj)) _planning?.Select(obj);
         if (args.TryGetValue("zoom", out var zs))
         {
             float z = float.Parse(zs, System.Globalization.CultureInfo.InvariantCulture);
@@ -130,7 +216,7 @@ public partial class Main : Node2D
             var parts = f.Split(',');
             _camera.Position = new Vector2(float.Parse(parts[0]), float.Parse(parts[1])) * WorldView.Px;
         }
-        for (int i = 0; i < 4; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        for (int i = 0; i < 6; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         var image = GetViewport().GetTexture().GetImage();
         image.SavePng(path);
         GD.Print($"Screenshot saved: {path} (tick {_host.Sim.Clock.Tick})");

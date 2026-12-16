@@ -8,6 +8,12 @@ public enum EventKind
     Arrived,
     Waiting,
     NoRoute,
+    ObjectiveReady,
+    ObjectiveStarted,
+    ObjectiveCompleted,
+    DoorOpened,
+    PlanStalled,
+    MissionComplete,
 }
 
 /// <summary>

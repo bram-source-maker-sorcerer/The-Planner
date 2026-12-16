@@ -2,6 +2,7 @@ using Godot;
 using Planner.Sim;
 using Planner.Sim.Agents;
 using Planner.Sim.Core;
+using Planner.Sim.Planning;
 
 namespace ThePlanner;
 
@@ -20,8 +21,15 @@ public partial class Hud : CanvasLayer
     private Label _details = null!;
     private PanelContainer _detailsPanel = null!;
     private int _shownEvents = -1;
+    private VBoxContainer _jobList = null!;
+    private PanelContainer _banner = null!;
+    private Label _bannerText = null!;
+    private string _jobKey = "";
+    private bool _bannerShown;
 
     public Action<ViewMode>? ModeRequested;
+    public Action? BackToPlanRequested;
+    public Action? WatchAgainRequested;
     public ViewMode Mode { get; set; }
 
     public void Init(SimHost host)
@@ -58,6 +66,7 @@ public partial class Hud : CanvasLayer
         _modeLabel = Text("", 15, Palette.Cream);
         row.AddChild(MakeButton("Blueprint (B)", () => ModeRequested?.Invoke(NextMode(Mode))));
         row.AddChild(_modeLabel);
+        row.AddChild(MakeButton("Back to the plan", () => BackToPlanRequested?.Invoke()));
 
         // Event feed
         var feedPanel = Panel();
@@ -69,10 +78,38 @@ public partial class Hud : CanvasLayer
         var feedBox = new VBoxContainer();
         feedBox.AddThemeConstantOverride("separation", 4);
         feedPanel.AddChild(feedBox);
+        if (host.Sim.Objectives != null)
+        {
+            feedBox.AddChild(Text("THE JOB", 14, Palette.Mustard));
+            _jobList = new VBoxContainer();
+            _jobList.AddThemeConstantOverride("separation", 2);
+            feedBox.AddChild(_jobList);
+            feedBox.AddChild(new Control { CustomMinimumSize = new Vector2(0, 8) });
+        }
         feedBox.AddChild(Text("WHAT'S HAPPENING", 14, Palette.Mustard));
         _feed = new VBoxContainer();
         _feed.AddThemeConstantOverride("separation", 3);
         feedBox.AddChild(_feed);
+
+        // Outcome banner
+        _banner = UiKit.Panel(new Color(0.13f, 0.11f, 0.10f, 0.96f), Palette.Mustard, 20, 12);
+        _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
+        _banner.OffsetTop = 72;
+        _banner.OffsetLeft = -520;
+        _banner.OffsetRight = 300;
+        _banner.Visible = false;
+        AddChild(_banner);
+        var bannerCol = new VBoxContainer();
+        bannerCol.AddThemeConstantOverride("separation", 8);
+        _banner.AddChild(bannerCol);
+        _bannerText = UiKit.Text("", 18, Palette.Cream, wrap: true);
+        bannerCol.AddChild(_bannerText);
+        var bannerButtons = new HBoxContainer();
+        bannerButtons.AddThemeConstantOverride("separation", 8);
+        bannerButtons.AddChild(MakeButton("Back to the plan", () => BackToPlanRequested?.Invoke()));
+        bannerButtons.AddChild(MakeButton("Watch again", () => WatchAgainRequested?.Invoke()));
+        bannerButtons.AddChild(MakeButton("Keep watching", () => _banner.Visible = false));
+        bannerCol.AddChild(bannerButtons);
 
         // Selected character
         _detailsPanel = Panel();
@@ -118,13 +155,55 @@ public partial class Hud : CanvasLayer
             _ => "Blueprint",
         };
 
+        if (sim.Objectives is { } t)
+        {
+            string key = string.Join(",", t.Objectives.Select(o => (int)t.StateOf(o.Id))) + (int)sim.Outcome;
+            if (key != _jobKey)
+            {
+                _jobKey = key;
+                foreach (var child in _jobList.GetChildren()) child.QueueFree();
+                int n = 0;
+                foreach (var o in t.Objectives)
+                {
+                    n++;
+                    var state = t.StateOf(o.Id);
+                    if (state == Planner.Sim.Planning.ObjectiveState.NotInPlan) continue;
+                    string who = t.Plan.AssigneeOf(o.Id) ?? "";
+                    string status = state switch
+                    {
+                        Planner.Sim.Planning.ObjectiveState.Done => $"done {sim.Clock.TimeText(t.DoneTick(o.Id)!.Value)}",
+                        Planner.Sim.Planning.ObjectiveState.Active => "under way",
+                        Planner.Sim.Planning.ObjectiveState.Ready => "can start",
+                        _ => "waiting",
+                    };
+                    var color = state == Planner.Sim.Planning.ObjectiveState.Done ? Palette.Good
+                        : state == Planner.Sim.Planning.ObjectiveState.Active ? Palette.Cream : Palette.Cream.Darkened(0.35f);
+                    _jobList.AddChild(Text($"{n}  {o.Title} · {who} · {status}", 14, color));
+                }
+                if (sim.Outcome != MissionOutcome.InProgress && !_bannerShown)
+                {
+                    _bannerShown = true;
+                    _bannerText.Text = sim.OutcomeText;
+                    _bannerText.AddThemeColorOverride("font_color", sim.Outcome == MissionOutcome.Success ? Palette.Good : Palette.Bad);
+                    _banner.Visible = true;
+                }
+            }
+        }
+
         if (sim.Log.Count != _shownEvents)
         {
             _shownEvents = sim.Log.Count;
             foreach (var child in _feed.GetChildren()) child.QueueFree();
-            foreach (var e in sim.Log.Events.Where(Interesting).TakeLast(12).Reverse())
+            foreach (var e in sim.Log.Events.Where(Interesting).TakeLast(sim.Objectives != null ? 9 : 12).Reverse())
             {
-                var l = Text($"{sim.Clock.TimeText(e.Tick)}  {e.Text}", 14, e.Kind == EventKind.NoRoute ? Palette.BurntOrange : Palette.Cream);
+                var color = e.Kind switch
+                {
+                    EventKind.NoRoute or EventKind.PlanStalled => Palette.Bad,
+                    EventKind.ObjectiveCompleted or EventKind.MissionComplete or EventKind.DoorOpened => Palette.Good,
+                    EventKind.ObjectiveStarted => Palette.Mustard,
+                    _ => Palette.Cream,
+                };
+                var l = Text($"{sim.Clock.TimeText(e.Tick)}  {e.Text}", 14, color);
                 l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 l.CustomMinimumSize = new Vector2(390, 0);
                 _feed.AddChild(l);
@@ -134,14 +213,14 @@ public partial class Hud : CanvasLayer
         _detailsPanel.Visible = selected != null;
         if (selected != null)
         {
-            var t = selected.Traits;
+            var traits = selected.Traits;
             string role = selected.Role == AgentRole.Crew ? $"Crew · {selected.Specialty}" : selected.Role.ToString();
             _details.Text =
                 $"{selected.Name}  ({role})\n" +
                 $"Now: {(string.IsNullOrEmpty(selected.Intention) ? "—" : selected.Intention)}\n" +
                 $"Where: {sim.Map.PlaceName(selected.Tile(sim.Map))}\n" +
                 (selected.Role == AgentRole.Crew
-                    ? $"Composure {t.Composure} · Social {t.Social} · Locks {t.Locks}\nAwareness {t.Awareness} · Daring {t.Daring} · Loyalty {t.Loyalty}"
+                    ? $"Composure {traits.Composure} · Social {traits.Social} · Locks {traits.Locks}\nAwareness {traits.Awareness} · Daring {traits.Daring} · Loyalty {traits.Loyalty}"
                     : "");
         }
     }

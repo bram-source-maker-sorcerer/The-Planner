@@ -45,6 +45,18 @@ public static class Palette
         _ => new Color("d8c8a6"),
     };
 
+    public static Color CrewColor(string? name) => name switch
+    {
+        "Rosa" => BurntOrange,
+        "Dutch" => Mustard,
+        "Teddy" => TealLight,
+        "Lou" => new Color("e8d6b0"),
+        _ => new Color(0.6f, 0.58f, 0.55f),
+    };
+
+    public static readonly Color Good = new("7fb58a");
+    public static readonly Color Bad = new("e0663a");
+
     /// <summary>Distinct colours for the four crew members; everyone else is muted.</summary>
     public static Color AgentColor(Planner.Sim.Agents.Agent a) => a.Role switch
     {

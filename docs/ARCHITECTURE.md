@@ -31,6 +31,18 @@ tests/Planner.Sim.Tests ─ runs whole missions headless, checks determinism, ro
 - **Doors and locks.** Locked doors carry an abstract lock tier (1–2). Routes treat them as closed unless the
   character's lock skill reaches the tier; the timed "work the lock" interaction arrives in WP-4.
 
+## Planning (WP-3)
+
+- `ObjectiveDef` (mission data): title, place, work time, skill requirement (hard = abstract lock tier, soft =
+  slower when weaker), door it opens, mission dependencies, "same person as" rule, main goal flag.
+- `Plan` (player): who does what, priority order, extra "waits for" links, optional earliest start time.
+- `ObjectiveTracker` (runtime): an objective starts only when all it waits for is done and its time has come;
+  completing one opens doors and logs "X can now go ahead" with a cause link.
+- `PlanBehaviour` (crew): works through my objectives in priority order: walk, wait, work, next.
+- `PlanValidator`: plain-language checks plus a dry run; the dry run decides "Ready". `AutoAssign` = "Fill in a basic plan".
+- The mission ends with **Success** when all main goals are done, or **Stalled** when no crew member has moved,
+  worked or waited for a set time for 30 game seconds.
+
 ## Folders
 
 | Path | Contents |

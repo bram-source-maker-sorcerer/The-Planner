@@ -73,23 +73,6 @@ public static class SimulationTests
     }
 
     [Test]
-    public static void CrewReachTheirRehearsalPositions()
-    {
-        var sim = NewSim(11);
-        sim.Run(SimClock.TicksPerSecond * 300);
-        var expected = new Dictionary<string, string>
-        {
-            ["Rosa"] = "ballroom_window", ["Dutch"] = "corridor_east", ["Teddy"] = "terrace_rail", ["Lou"] = "jetty_end",
-        };
-        foreach (var (name, point) in expected)
-        {
-            var a = sim.FindAgent(name)!;
-            Assert.Equal(sim.Map.Point(point), a.Tile(sim.Map), $"{name} final position");
-        }
-        Assert.True(sim.Log.Events.All(e => e.Kind != EventKind.NoRoute), "no blocked routes in the mission data");
-    }
-
-    [Test]
     public static void WatchmanKeepsPatrolling()
     {
         var sim = NewSim(12);

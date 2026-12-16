@@ -1,7 +1,8 @@
 # Working on The Planner
 
 - Bram is Game Director (no programming experience): explain in plain language, use visuals where practical.
-  Only Bram approves; ChatGPT acts as PM reviewer — end each package with a self-contained review prompt for ChatGPT.
+  Only Bram approves. Ask Bram directly for feedback (short multiple-choice questionnaires suit him best).
+  Write a ChatGPT prompt only when Bram asks for an independent review.
 - Read `docs/VISION.md` and `docs/DECISIONS.md` before changing gameplay. Never silently remove or redefine an
   approved feature; record deferrals in `docs/DEFERRED.md`.
 - Escalate decisions that change gameplay, scope, visual direction or long-term maintainability. Make routine

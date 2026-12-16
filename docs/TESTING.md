@@ -7,21 +7,20 @@
 - Visual checks: the game can take its own screenshots
   (`godot --path game -- --sim-seconds=120 --screenshot=out.png --view=diorama|overlay|blueprint --select=Name`).
 
-## Latest results — WP-1 + WP-2 (16 Dec 2026)
+## Latest results: WP-3 (16 Dec 2026)
 
-22 passed, 0 failed (0.8 s).
+36 passed, 0 failed (about 4 s).
 
 | Area | Tests |
 | --- | --- |
-| Random numbers | same seed → same numbers; different seeds differ; forked streams independent of other rolls; even distribution; pinned hash value |
-| Clock | 21:00 start, 600 ticks per minute, wraps at midnight |
-| Event log | causes must be earlier events; times in order; every crew/staff/guard arrival links to its departure |
-| Map | Marina Club loads (48×30, 10 rooms, 24 points); lock tiers; room lookup |
-| Routes | valid steps, no corner cutting, doors crossed straight; locked office needs lock skill 2; same question → same route; 500 random routes all valid and match connectivity |
-| Determinism | same seed → identical checksum at every one of 3,000 ticks; different seed changes the guests but not the scripted crew |
-| Speed | 1×, 2× and 4× with uneven frame times give the identical checksum at every one of 2,400 ticks |
-| Pause | no ticks while paused; resumes exactly |
-| Mission | all crew reach their positions; no blocked routes; watchman keeps patrolling; nobody ever stands in a wall (10 game minutes) |
-| Separation | the simulation has no Godot dependency |
+| Random numbers, clock, event log, map, routes | As in WP-1/WP-2 (16 tests) |
+| Determinism, speed, pause, patrol, walls, log consistency, speed of simulation, no Godot in rules | As in WP-1/WP-2 (9 tests) |
+| Mission data | 8 objectives, 2 main goals, 4 crew, briefing |
+| Basic plan | sensible assignments (Rosa social, Teddy lookout, Dutch locks, ledger carrier delivers); succeeds; dry run predicts the real run to the tick; doors opened only in that run |
+| Plan checks | empty plan; required lock skill; weak social skill (warning, slower); ledger carrier rule; two-way circle; waiting for your own later task; waiting for something nobody does |
+| Timing | "not before 21:06" respected and visible; extra "waits for" respected |
+| **500 random plans** | no objective ever starts before what it waits for, before its start time, twice, or by the wrong person; every run ends (no silent hang); the checker's verdict matches the real outcome in all 500 (171 succeeded, 329 stalled) |
+| Report links | starting the ledger traces back through cause links; door opening and job completion are logged |
+| Determinism with a plan | same plan + seed gives identical checksums |
 
-Measurements: 10 game minutes (6,000 ticks, 10 characters) simulate in about 7 ms; 500 routes in about 50 ms.
+Measurements: the basic plan finishes at 21:02 (2 min 19 s of game time); a plan check including its dry run takes a few milliseconds.

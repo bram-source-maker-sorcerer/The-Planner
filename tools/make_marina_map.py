@@ -72,7 +72,7 @@ rooms = [  # name, kind, inner rectangle x0, y0, x1, y1
 points = {
     "car_park": (8, 1), "front_lawn": (1, 9), "ballroom_center": (9, 7), "ballroom_stage": (5, 4),
     "ballroom_window": (14, 10), "bar_counter": (22, 6), "bar_back": (22, 4), "bar_corner": (19, 10),
-    "office_desk": (30, 5), "office_safe": (31, 3), "office_door_inside": (30, 11),
+    "office_desk": (30, 5), "office_safe": (31, 3), "office_door_inside": (30, 11), "office_door_outside": (30, 13),
     "corridor_west": (5, 13), "corridor_mid": (19, 14), "corridor_east": (31, 13),
     "kitchen": (10, 18), "staff_room": (22, 18), "storeroom": (30, 18),
     "terrace": (40, 6), "terrace_rail": (44, 11), "service_yard": (40, 19), "service_door_outside": (34, 19),
