@@ -20,7 +20,6 @@ public partial class PlanningPanel : CanvasLayer
     private VBoxContainer _cards = null!;
     private VBoxContainer _crewRow = null!;
     private Label _summary = null!;
-    private Label _dryRun = null!;
     private VBoxContainer _issues = null!;
     private Button _start = null!;
     private ScrollContainer _scroll = null!;
@@ -75,8 +74,7 @@ public partial class PlanningPanel : CanvasLayer
         checkBox.AddChild(checkCol);
         _summary = UiKit.Text("", 17, Palette.Cream);
         checkCol.AddChild(_summary);
-        _dryRun = UiKit.Text("", 14, Palette.Cream, wrap: true);
-        checkCol.AddChild(_dryRun);
+        checkCol.AddChild(UiKit.Text("The checks look at your plan's own logic only. How the night goes, you will see.", 13, Palette.Cream.Darkened(0.35f), wrap: true));
         _issues = new VBoxContainer();
         _issues.AddThemeConstantOverride("separation", 2);
         checkCol.AddChild(_issues);
@@ -274,9 +272,8 @@ public partial class PlanningPanel : CanvasLayer
         if (_check is null) return;
         _summary.Text = _check.Summary;
         _summary.AddThemeColorOverride("font_color", _check.Ready ? (_check.Warnings > 0 ? Palette.Mustard : Palette.Good) : Palette.Bad);
-        _dryRun.Text = _check.DryRunText;
         foreach (var c in _issues.GetChildren()) c.QueueFree();
-        foreach (var issue in _check.Issues.Where(i => i.ObjectiveId is null || i.Level == IssueLevel.Problem).Take(5))
+        foreach (var issue in _check.Issues.Where(i => i.ObjectiveId is null || i.Level == IssueLevel.Problem).Take(6))
             _issues.AddChild(UiKit.Text("• " + issue.Text, 13, IssueColor(issue.Level), wrap: true));
         _start.Text = _check.Ready ? "Start the job" : "Start anyway (the plan has problems)";
     }

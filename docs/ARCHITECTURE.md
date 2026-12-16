@@ -43,6 +43,20 @@ tests/Planner.Sim.Tests ─ runs whole missions headless, checks determinism, ro
 - The mission ends with **Success** when all main goals are done, or **Stalled** when no crew member has moved,
   worked or waited for a set time for 30 game seconds.
 
+## Security, reactions and complications (WP-4)
+
+- `SecuritySystem`: twice per game second, every observer (guests, Sal, the watchman) who can see a crew member
+  adds **Attention**: more when the crew member looks out of place (staff-only rooms, working a lock, carrying the
+  ledger), when the observer is alert and close, and when the club is already wary; less for composed crew.
+  Full Attention = **spotted** → club Alert Calm → Wary → Alarmed (calms down after 90 s without trouble).
+  When Alarmed, the watchman detains a crew member he reaches (no violence, D3). Also: lookout radio warnings
+  (2 s delay, D4 channel), distraction windows, hiding-spot search.
+- `GuardBehaviour`: patrol, investigate a reported spot, search a few nearby spots, hold a detained crew member.
+- `PlanBehaviour` reactions: when danger is near, choose by traits: keep going, duck out of sight and return to the
+  work, or slip away. Crew wait out of sight when the next objective cannot start yet.
+- `Complications`: 1–3 of the mission's five possible surprises, timed by the night's seed, announced in the log.
+- `SimOptions.LogicOnly` (no surprises, nobody notices) is used by the plan checks only.
+
 ## Folders
 
 | Path | Contents |

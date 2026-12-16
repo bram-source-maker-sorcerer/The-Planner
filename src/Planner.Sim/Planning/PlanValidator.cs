@@ -12,8 +12,11 @@ public enum IssueLevel
 /// <summary>One piece of plan feedback in plain language, optionally pointing at an objective.</summary>
 public sealed record PlanIssue(IssueLevel Level, string Text, string? ObjectiveId = null);
 
-/// <summary>Everything the planning screen shows about a plan: problems, warnings and the dry-run result.</summary>
-public sealed record PlanCheck(IReadOnlyList<PlanIssue> Issues, MissionOutcome? DryRunOutcome, string DryRunText, long? DryRunTicks)
+/// <summary>
+/// Everything the planning screen shows about a plan: problems and warnings. The logic-check outcome is kept for
+/// tests only; by decision D5 the screen never shows a predicted outcome or finish time.
+/// </summary>
+public sealed record PlanCheck(IReadOnlyList<PlanIssue> Issues, MissionOutcome? LogicOutcome)
 {
     public int Problems => Issues.Count(i => i.Level == IssueLevel.Problem);
     public int Warnings => Issues.Count(i => i.Level == IssueLevel.Warning);
@@ -25,12 +28,13 @@ public sealed record PlanCheck(IReadOnlyList<PlanIssue> Issues, MissionOutcome? 
 }
 
 /// <summary>
-/// Checks a plan before the mission starts so the player can see why an objective cannot be done
-/// (vision §8), then rehearses the plan in a quick dry run of the simulation.
+/// Checks a plan before the mission starts so the player can see why an objective cannot be done (vision §8).
+/// Behind the scenes it plays the plan once with no surprises and nobody noticing anything, purely to tell
+/// whether the plan's own logic holds together; nothing about the night itself is revealed (decision D5).
 /// </summary>
 public static class PlanValidator
 {
-    public const int DryRunMaxTicks = 40 * 60 * SimClock.TicksPerSecond;
+    public const int MaxTicks = 40 * 60 * SimClock.TicksPerSecond;
 
     public static PlanCheck Check(MissionDefinition mission, Plan plan, ulong seed)
     {
@@ -103,22 +107,17 @@ public static class PlanValidator
             if (plan.Order.All(id => plan.AssigneeOf(id) != name))
                 issues.Add(new(IssueLevel.Note, $"{name} has nothing to do and will stand by."));
 
-        // The dry run is the judge of whether the plan works; the checks above explain why.
-        var sim = new Simulation(mission, seed, plan);
-        var outcome = sim.RunToEnd(DryRunMaxTicks);
-        string text = outcome switch
-        {
-            MissionOutcome.Success => $"Dry run: the job is done by {sim.Clock.TimeText(sim.Clock.Tick)} ({Minutes(sim.Clock.Tick)}).",
-            MissionOutcome.Stalled => $"Dry run: {char.ToLowerInvariant(sim.OutcomeText[0])}{sim.OutcomeText[1..]}",
-            _ => "Dry run: the plan is still going after 40 minutes.",
-        };
+        // The logic check decides whether the plan holds together; the checks above explain why.
+        var sim = new Simulation(mission, seed, plan, SimOptions.LogicOnly);
+        var outcome = sim.RunToEnd(MaxTicks);
         bool works = outcome == MissionOutcome.Success;
         // Structural findings break the job when the dry run fails; otherwise they only cost an optional objective.
         foreach (var s in structural)
             issues.Add(works ? s with { Level = IssueLevel.Warning, Text = s.Text + " That part of the plan will not happen." } : s);
-        if (outcome == MissionOutcome.Stalled && structural.Count == 0) issues.Add(new(IssueLevel.Problem, sim.OutcomeText));
+        if (outcome == MissionOutcome.Stalled && structural.Count == 0)
+            issues.Add(new(IssueLevel.Problem, "The plan gets stuck: " + sim.OutcomeText[(sim.OutcomeText.IndexOf(':') + 2)..]));
         if (outcome == MissionOutcome.InProgress) issues.Add(new(IssueLevel.Problem, "The plan does not finish within 40 minutes."));
-        return new PlanCheck(Sort(issues), outcome, text, sim.Clock.Tick);
+        return new PlanCheck(Sort(issues), outcome);
     }
 
     /// <summary>
@@ -201,9 +200,4 @@ public static class PlanValidator
 
     private static string Secs(int ticks) => $"{(ticks + SimClock.TicksPerSecond / 2) / SimClock.TicksPerSecond} s";
 
-    private static string Minutes(long ticks)
-    {
-        long s = ticks / SimClock.TicksPerSecond;
-        return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60:00} s";
-    }
 }

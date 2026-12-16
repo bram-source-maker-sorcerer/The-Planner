@@ -8,3 +8,4 @@
 | OQ-4 | Rival organizations: shape and timing | Vision §18 | Stage 3 |
 | OQ-5 | Production art pipeline (vector by Claude, asset packs, commissioned artist, AI-assisted) | TA-01 | M5 |
 | OQ-6 | Audio and period music direction | TA-01 | M5 |
+| OQ-7 | D7: draw "waits for" arrows on the blueprint, or keep the list on each card | Director, 16 Dec 2026 | After playing Build 4 |

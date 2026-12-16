@@ -16,6 +16,8 @@ public sealed class ObjectiveTracker
     private readonly Dictionary<string, long> _doneTick = new();
     private readonly Dictionary<string, int> _doneEvent = new();
     private readonly Dictionary<string, int> _holder = new();
+    private readonly Dictionary<string, long> _droppedTick = new();
+    private readonly Dictionary<string, int> _extraWork = new();
 
     public Plan Plan { get; }
     public IReadOnlyList<ObjectiveDef> Objectives { get; }
@@ -39,6 +41,13 @@ public sealed class ObjectiveTracker
     }
 
     public bool IsDone(string id) => _doneTick.ContainsKey(id);
+    public bool IsDropped(string id) => _droppedTick.ContainsKey(id);
+
+    /// <summary>Extra work time added by a complication (e.g. the boat is late).</summary>
+    public void AddExtraWork(string id, int ticks) => _extraWork[id] = (_extraWork.TryGetValue(id, out var t) ? t : 0) + ticks;
+
+    public int WorkTicksFor(string id, Agent agent) =>
+        _defs[id].WorkTicksFor(agent.Traits) + (_extraWork.TryGetValue(id, out var t) ? t : 0);
     public bool IsStarted(string id) => _startedTick.ContainsKey(id);
     public long? DoneTick(string id) => _doneTick.TryGetValue(id, out var t) ? t : null;
     public long? StartedTick(string id) => _startedTick.TryGetValue(id, out var t) ? t : null;
@@ -57,11 +66,12 @@ public sealed class ObjectiveTracker
         return seconds * SimClock.TicksPerSecond;
     }
 
-    public bool CanStart(string id) => !IsStarted(id) && FirstMissingPrerequisite(id) is null && _sim.Clock.Tick >= NotBeforeTick(id);
+    public bool CanStart(string id) => !IsStarted(id) && !IsDropped(id) && FirstMissingPrerequisite(id) is null && _sim.Clock.Tick >= NotBeforeTick(id);
 
     public ObjectiveState StateOf(string id)
     {
         if (IsDone(id)) return ObjectiveState.Done;
+        if (IsDropped(id)) return ObjectiveState.Dropped;
         if (IsStarted(id)) return ObjectiveState.Active;
         if (!Plan.IsAssigned(id)) return ObjectiveState.NotInPlan;
         return FirstMissingPrerequisite(id) is null ? ObjectiveState.Ready : ObjectiveState.Waiting;
@@ -82,8 +92,34 @@ public sealed class ObjectiveTracker
         if (!CanStart(id)) throw new InvalidOperationException($"Objective '{id}' cannot start yet.");
         _startedTick[id] = _sim.Clock.Tick;
         var def = _defs[id];
-        return _sim.Log.Add(_sim.Clock.Tick, EventKind.ObjectiveStarted, agent.Id,
+        var started = _sim.Log.Add(_sim.Clock.Tick, EventKind.ObjectiveStarted, agent.Id,
             $"{agent.Name} starts: {def.Title}", "following the plan", causedBy ?? EnablingEvent(id), def.Point);
+        if (def.Effect is { Kind: "distract", Target: { } target } effect && _sim.FindAgent(target) is { } who)
+        {
+            long until = _sim.Clock.Tick + WorkTicksFor(id, agent) + effect.Seconds * SimClock.TicksPerSecond;
+            _sim.Security.Distract(who, until);
+            _sim.Log.Add(_sim.Clock.Tick, EventKind.Distracted, who.Id,
+                $"{who.Name} is busy with {agent.Name} and stops watching until {_sim.Clock.TimeText(until)}", def.Title, started.Id);
+        }
+        return started;
+    }
+
+    /// <summary>An objective that will no longer happen (its crew member was detained or slipped away).</summary>
+    internal void Drop(string id, string reason, int? causedBy)
+    {
+        if (IsDone(id) || IsDropped(id)) return;
+        _droppedTick[id] = _sim.Clock.Tick;
+        _sim.Log.Add(_sim.Clock.Tick, EventKind.ObjectiveDropped, -1, $"{_defs[id].Title} will not happen: {reason}", reason, causedBy, _defs[id].Point);
+    }
+
+    /// <summary>The objective is permanently out of reach: dropped, or waiting for something that was dropped.</summary>
+    public bool IsLost(string id) => IsLost(id, new HashSet<string>());
+
+    private bool IsLost(string id, HashSet<string> visiting)
+    {
+        if (IsDropped(id)) return true;
+        if (IsDone(id) || !visiting.Add(id)) return false;
+        return AllPrerequisites(id).Any(p => IsLost(p, visiting));
     }
 
     internal SimEvent Complete(string id, Agent agent, int startedEvent)
@@ -130,6 +166,7 @@ public sealed class ObjectiveTracker
         {
             h.Add(StartedTick(o.Id) ?? -1);
             h.Add(DoneTick(o.Id) ?? -1);
+            h.Add(_droppedTick.TryGetValue(o.Id, out var d) ? d : -1);
         }
     }
 }

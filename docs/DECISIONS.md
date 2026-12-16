@@ -21,6 +21,9 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | D2 | Placeholder art (code-drawn, final palette) until the fun gate; art pipeline chosen at M5 |
 | D3 | No weapons or injuries; crew can be spotted, detained (unavailable for a while) or flee; missions can partly succeed |
 | D4 | Orders travel through a channel (radio, lookout, line of sight), arrive with a short delay, and crew traits affect how they are followed; no fixed limit. Channel quality also depends on planning setup choices and, later, HQ-unlocked equipment |
+| D5 | No dry run on the planning screen: no predicted outcome or finish time is shown. Logic checks (contradictions in the plan itself) remain (16 Dec 2026) |
+| D6 | Lou becomes the getaway boat skipper: he brings the boat in on the signal; the ledger cannot leave without him (16 Dec 2026) |
+| D7 | Linking objectives (list on each card vs drawing arrows on the blueprint): decided after the Director plays Build 4 |
 | — | Engine Godot 4.8 (.NET) with C#; repository `bram-source-maker-sorcerer/The-Planner`; local copy in Documents\The Planner (16 Dec 2026) |
 | — | M0 + M1 authorised (16 Dec 2026): "Proceed with the first work packages" |
 | — | Working model (16 Dec 2026): builds proceed with only the Director's approval; feedback is asked from the Director directly; ChatGPT only for an independent review when the Director asks |
@@ -43,4 +46,9 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | T-13 | 2026-12-16 | Plan check = plain-language checks + a full dry run of the mission; the dry run decides "Ready" | The verdict always matches what will happen (500-plan test: 0 mismatches) |
 | T-14 | 2026-12-16 | Crew assigned beyond a required skill stay put instead of pretending; weaker soft skills make work slower | Unsuitable crew choices show up as understandable outcomes (vision §10) |
 | T-15 | 2026-12-16 | "Start anyway" is allowed with problems | Learning from failure is part of the game (vision §2, §16) |
+| T-16 | 2026-12-16 | D5 implemented as a hidden logic-only check (no surprises, nobody notices anything) used only to tell plan contradictions apart; no outcome or time shown | Keeps plain-language plan checks without predicting the night |
+| T-17 | 2026-12-16 | Security model: Attention (0–100%) per crew member from observers who can see them (line of sight or a watched room), scaled by how out of place they look, the observer's awareness, distance and the crew member's composure; full Attention = spotted; club Alert Calm → Wary → Alarmed; only when Alarmed can the watchman detain | Abstract, readable, low violence (D3) |
+| T-18 | 2026-12-16 | Crew reactions scored from traits (daring keeps going, composure lies low and ducks out of sight, low nerve slips away), with a small seeded random element | Different characters act differently under the same conditions (vision §9) |
+| T-19 | 2026-12-16 | Five complications, 1–3 per night, drawn from the night's seed, announced in the feed the moment they happen | Understandable randomness (vision §17) |
+| T-20 | 2026-12-16 | Every "Start the job" is a new night (new seed); "Watch again" replays the same night exactly | Replays stay exact; retries meet new surprises |
 | T-10 | 2026-12-16 | Pause and speed are viewing controls and are not written to the mission event log; orders (WP-5) will be | Keeps "same plan + seed = same mission" true at every speed |

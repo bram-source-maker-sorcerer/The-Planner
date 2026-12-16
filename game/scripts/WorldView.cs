@@ -161,7 +161,10 @@ public partial class WorldView : Node2D
     private void DrawBubbles()
     {
         foreach (var a in _host.Sim.Agents)
-            if (a.Role == AgentRole.Crew || a == Selected) DrawBubble(a, AgentScreenPos(a));
+        {
+            bool guardBusy = a.Role == AgentRole.Guard && (a.Intention.StartsWith("investigating") || a.Intention.StartsWith("searching") || a.Intention.StartsWith("holding") || a.Intention.Contains("fireworks"));
+            if ((a.Role == AgentRole.Crew && a.Condition != AgentCondition.Gone) || a == Selected || guardBusy) DrawBubble(a, AgentScreenPos(a));
+        }
     }
 
     private void DrawWall(int x, int y)
@@ -222,6 +225,7 @@ public partial class WorldView : Node2D
     private void DrawAgent(Agent a, Vector2 pos)
     {
         var color = Palette.AgentColor(a);
+        if (!a.IsActive) color = color.Darkened(0.5f) with { A = a.Condition == AgentCondition.Gone ? 0.35f : 1f };
         float r = a.Role == AgentRole.Crew ? 11f : 9f;
         // shadow, body, head: a small upright figure seen from above at an angle
         DrawSetTransform(pos + new Vector2(0, 6), 0, new Vector2(1, 0.45f));
@@ -234,6 +238,18 @@ public partial class WorldView : Node2D
         if (a == Selected) DrawArc(pos + new Vector2(0, 4), r + 7, 0, Mathf.Tau, 32, Palette.Mustard, 3);
         if (a.Role == AgentRole.Crew || a == Selected)
             DrawString(_font, pos + new Vector2(-60, r + 18), a.Name, HorizontalAlignment.Center, 120, 15, Palette.Cream);
+
+        // Attention bar: how closely someone is watching this crew member (full = spotted).
+        var sec = _host.Sim.Security;
+        if (a.Role == AgentRole.Crew && a.IsActive && sec.Enabled && sec.AttentionOn(a) > 0)
+        {
+            float f = sec.AttentionOn(a) / (float)Planner.Sim.Security.SecuritySystem.AttentionMax;
+            var bar = new Rect2(pos + new Vector2(-18, r + 24), new Vector2(36, 6));
+            DrawRect(bar, Palette.Ink);
+            DrawRect(new Rect2(bar.Position, new Vector2(36 * f, 6)), f < 0.5f ? Palette.Mustard : Palette.Bad);
+        }
+        if (a.Condition == AgentCondition.Detained)
+            DrawString(_font, pos + new Vector2(-40, -r - 14), "HELD", HorizontalAlignment.Center, 80, 13, Palette.Bad);
     }
 
     private void DrawBubble(Agent a, Vector2 pos)

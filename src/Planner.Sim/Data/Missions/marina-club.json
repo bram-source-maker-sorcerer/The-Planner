@@ -1,5 +1,5 @@
 {
-  // PT-1 mission "Marina Club Night". Crew follow the player's plan (WP-3); the other characters have scripted behaviour.
+  // PT-1 mission "Marina Club Night". Crew follow the player's plan; guests, staff and the watchman notice them (WP-4).
   "id": "marina-club",
   "name": "Marina Club Night",
   "map": "marina-club",
@@ -90,6 +90,10 @@
         ],
         "waitMin": 6,
         "waitMax": 20
+      },
+      "observer": {
+        "awareness": 4,
+        "radius": 6
       }
     },
     {
@@ -104,6 +108,10 @@
         ],
         "waitMin": 8,
         "waitMax": 25
+      },
+      "observer": {
+        "awareness": 4,
+        "radius": 6
       }
     },
     {
@@ -119,6 +127,10 @@
         ],
         "waitMin": 5,
         "waitMax": 18
+      },
+      "observer": {
+        "awareness": 4,
+        "radius": 6
       }
     },
     {
@@ -134,6 +146,10 @@
         ],
         "waitMin": 6,
         "waitMax": 22
+      },
+      "observer": {
+        "awareness": 4,
+        "radius": 6
       }
     },
     {
@@ -145,6 +161,14 @@
       "behaviour": {
         "kind": "idle",
         "intention": "polishing glasses"
+      },
+      "observer": {
+        "awareness": 3,
+        "radius": 13,
+        "watches": [
+          "Bar",
+          "Service corridor"
+        ]
       }
     },
     {
@@ -161,7 +185,7 @@
         "loyalty": 5
       },
       "behaviour": {
-        "kind": "route",
+        "kind": "guard",
         "loop": true,
         "cause": "patrol route",
         "stops": [
@@ -196,17 +220,21 @@
             "intention": "pausing for a smoke"
           }
         ]
+      },
+      "observer": {
+        "awareness": 7,
+        "radius": 8
       }
     }
   ],
-  "briefing": "The commodore of the San Corvo Yacht Club keeps the Harbour Ledger in his office. Tonight is the summer party. Take the ledger and get it to the boat at the end of the jetty. The office door and the service door are locked.",
+  "briefing": "The commodore of the San Corvo Yacht Club keeps the Harbour Ledger in his office. Tonight is the summer party. Take the ledger and get it onto Lou's boat at the end of the jetty. The office door and the service door are locked. Sal the bartender keeps an eye on the service corridor, and a night watchman walks his rounds.",
   "objectives": [
     {
       "id": "join_party",
       "title": "Join the party",
       "description": "Mingle in the ballroom so a stranger at the bar raises no questions.",
       "point": "ballroom_center",
-      "workSeconds": 15,
+      "workSeconds": 20,
       "requirement": {
         "trait": "social",
         "min": 6,
@@ -217,9 +245,9 @@
     {
       "id": "distract_bartender",
       "title": "Distract the bartender",
-      "description": "Keep the bartender busy so nobody watches the corridor door. (Effect arrives with crew reactions in WP-4.)",
+      "description": "Keep Sal the bartender busy: while Rosa talks, and for 2.5 minutes after, nobody watches the service corridor from the bar.",
       "point": "bar_counter",
-      "workSeconds": 40,
+      "workSeconds": 60,
       "requirement": {
         "trait": "social",
         "min": 6,
@@ -228,12 +256,17 @@
       "requires": [
         "join_party"
       ],
-      "primary": false
+      "primary": false,
+      "effect": {
+        "kind": "distract",
+        "target": "Sal",
+        "seconds": 150
+      }
     },
     {
       "id": "watch_terrace",
       "title": "Keep watch from the terrace",
-      "description": "A lookout on the terrace sees the whole yard and the jetty, and carries the radio.",
+      "description": "A lookout on the terrace sees the yard, the jetty and the corridor's terrace door, and radios a warning when the watchman heads toward a crew member.",
       "point": "terrace_rail",
       "workSeconds": 10,
       "requirement": {
@@ -241,14 +274,18 @@
         "min": 7,
         "hard": false
       },
-      "primary": false
+      "primary": false,
+      "effect": {
+        "kind": "lookout",
+        "seconds": 0
+      }
     },
     {
       "id": "open_service_door",
       "title": "Open the service door",
       "description": "Work the lock on the yard door into the storeroom. Lock tier 1.",
       "point": "service_door_outside",
-      "workSeconds": 25,
+      "workSeconds": 45,
       "requirement": {
         "trait": "locks",
         "min": 4,
@@ -265,7 +302,7 @@
       "title": "Open the office door",
       "description": "Work the commodore's lock from the service corridor. Lock tier 2.",
       "point": "office_door_outside",
-      "workSeconds": 35,
+      "workSeconds": 75,
       "requirement": {
         "trait": "locks",
         "min": 7,
@@ -280,9 +317,9 @@
     {
       "id": "take_ledger",
       "title": "Take the Harbour Ledger",
-      "description": "Find the ledger in the commodore's cabinet. Whoever takes it carries it.",
+      "description": "Search the commodore's cabinet for the ledger. Whoever takes it carries it to the boat.",
       "point": "office_safe",
-      "workSeconds": 20,
+      "workSeconds": 60,
       "requires": [
         "open_office_door"
       ],
@@ -291,23 +328,91 @@
     {
       "id": "signal_boat",
       "title": "Signal the boat",
-      "description": "Radio the boat to come alongside the jetty.",
+      "description": "Radio Lou that it is time to bring the boat alongside the jetty.",
       "point": "terrace_rail",
       "workSeconds": 5,
       "primary": false
     },
     {
+      "id": "bring_boat",
+      "title": "Bring the boat in",
+      "description": "Once signalled, bring the boat alongside the end of the jetty. The ledger cannot leave without it.",
+      "point": "jetty_end",
+      "workSeconds": 40,
+      "requirement": {
+        "trait": "daring",
+        "min": 7,
+        "hard": false
+      },
+      "requires": [
+        "signal_boat"
+      ],
+      "primary": false
+    },
+    {
       "id": "deliver_ledger",
       "title": "Bring the ledger to the boat",
-      "description": "Carry the ledger to the end of the jetty once the boat has been signalled.",
+      "description": "Carry the ledger to the end of the jetty and hand it aboard.",
       "point": "jetty_end",
-      "workSeconds": 5,
+      "workSeconds": 10,
       "requires": [
         "take_ledger",
-        "signal_boat"
+        "bring_boat"
       ],
       "sameAssigneeAs": "take_ledger",
       "primary": true
+    }
+  ],
+  "complicationCount": [
+    1,
+    3
+  ],
+  "complicationWindow": [
+    45,
+    240
+  ],
+  "complications": [
+    {
+      "id": "wandering_guest",
+      "kind": "wanderingGuest",
+      "room": "Service corridor",
+      "seconds": 75,
+      "text": "A guest wanders off toward the service corridor, looking for the restroom"
+    },
+    {
+      "id": "terrace_door_locked",
+      "kind": "lockDoor",
+      "door": {
+        "x": 33,
+        "y": 13
+      },
+      "seconds": 0,
+      "text": "Staff lock the corridor's terrace door to keep guests out"
+    },
+    {
+      "id": "patrol_change",
+      "kind": "patrolChange",
+      "stops": [
+        "storeroom",
+        "service_yard"
+      ],
+      "seconds": 0,
+      "text": "The watchman decides to check the storeroom and the yard on every round"
+    },
+    {
+      "id": "fireworks",
+      "kind": "fireworks",
+      "room": "Terrace",
+      "point": "terrace",
+      "seconds": 120,
+      "text": "Fireworks start early over the marina: everyone looks up"
+    },
+    {
+      "id": "boat_late",
+      "kind": "delayObjective",
+      "objective": "bring_boat",
+      "seconds": 60,
+      "text": "The boat's engine is playing up: it will be about a minute late"
     }
   ]
 }

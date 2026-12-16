@@ -15,6 +15,7 @@ public partial class Hud : CanvasLayer
     private SimHost _host = null!;
     private Label _clock = null!;
     private Label _modeLabel = null!;
+    private Label _alert = null!;
     private readonly List<Button> _speedButtons = new();
     private Button _pauseButton = null!;
     private VBoxContainer _feed = null!;
@@ -27,6 +28,7 @@ public partial class Hud : CanvasLayer
     private string _jobKey = "";
     private bool _bannerShown;
 
+    public int Night { get; set; }
     public Action<ViewMode>? ModeRequested;
     public Action? BackToPlanRequested;
     public Action? WatchAgainRequested;
@@ -47,8 +49,11 @@ public partial class Hud : CanvasLayer
         top.AddChild(row);
 
         row.AddChild(Text(_host.Sim.Mission.Name.ToUpperInvariant(), 20, Palette.Mustard));
-        row.AddChild(Text("San Corvo, 1979", 16, Palette.Cream.Darkened(0.25f)));
+        row.AddChild(Text(Night > 0 ? $"San Corvo, 1979 · attempt {Night}" : "San Corvo, 1979", 16, Palette.Cream.Darkened(0.25f)));
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        _alert = Text("", 17, Palette.Good);
+        row.AddChild(_alert);
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0) });
         _clock = Text("21:00", 26, Palette.Cream);
         row.AddChild(_clock);
         row.AddChild(new Control { CustomMinimumSize = new Vector2(16, 0) });
@@ -124,7 +129,7 @@ public partial class Hud : CanvasLayer
         _detailsPanel.AddChild(_details);
 
         // Key help
-        var help = Text("Space pause · 1 2 3 speed · B blueprint · F fit · drag or WASD to pan · wheel to zoom · click a character",
+        var help = Text("Space pause · 1 2 3 speed · B blueprint · F fit · drag or WASD to pan · wheel to zoom · click a character · bars show Attention",
             13, Palette.Cream.Darkened(0.3f));
         help.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
         help.OffsetLeft = -760;
@@ -145,6 +150,17 @@ public partial class Hud : CanvasLayer
     {
         var sim = _host.Sim;
         _clock.Text = sim.Clock.TimeTextWithSeconds(sim.Clock.Tick);
+        if (sim.Security.Enabled)
+        {
+            var level = sim.Security.Alert;
+            _alert.Text = $"Club: {level}";
+            _alert.AddThemeColorOverride("font_color", level switch
+            {
+                Planner.Sim.Security.AlertLevel.Calm => Palette.Good,
+                Planner.Sim.Security.AlertLevel.Wary => Palette.Mustard,
+                _ => Palette.Bad,
+            });
+        }
         _pauseButton.Text = _host.Paused ? "Resume" : "Pause";
         for (int i = 0; i < _speedButtons.Count; i++)
             _speedButtons[i].Modulate = !_host.Paused && SimHost.Speeds[i] == _host.Speed ? Palette.Mustard : Colors.White;
@@ -172,11 +188,13 @@ public partial class Hud : CanvasLayer
                     string status = state switch
                     {
                         Planner.Sim.Planning.ObjectiveState.Done => $"done {sim.Clock.TimeText(t.DoneTick(o.Id)!.Value)}",
+                        Planner.Sim.Planning.ObjectiveState.Dropped => "won't happen",
                         Planner.Sim.Planning.ObjectiveState.Active => "under way",
                         Planner.Sim.Planning.ObjectiveState.Ready => "can start",
                         _ => "waiting",
                     };
-                    var color = state == Planner.Sim.Planning.ObjectiveState.Done ? Palette.Good
+                    var color = state == Planner.Sim.Planning.ObjectiveState.Dropped ? Palette.Bad
+                        : state == Planner.Sim.Planning.ObjectiveState.Done ? Palette.Good
                         : state == Planner.Sim.Planning.ObjectiveState.Active ? Palette.Cream : Palette.Cream.Darkened(0.35f);
                     _jobList.AddChild(Text($"{n}  {o.Title} · {who} · {status}", 14, color));
                 }
@@ -184,7 +202,12 @@ public partial class Hud : CanvasLayer
                 {
                     _bannerShown = true;
                     _bannerText.Text = sim.OutcomeText;
-                    _bannerText.AddThemeColorOverride("font_color", sim.Outcome == MissionOutcome.Success ? Palette.Good : Palette.Bad);
+                    _bannerText.AddThemeColorOverride("font_color", sim.Outcome switch
+                    {
+                        MissionOutcome.Success => Palette.Good,
+                        MissionOutcome.PartialSuccess => Palette.Mustard,
+                        _ => Palette.Bad,
+                    });
                     _banner.Visible = true;
                 }
             }
@@ -198,12 +221,14 @@ public partial class Hud : CanvasLayer
             {
                 var color = e.Kind switch
                 {
-                    EventKind.NoRoute or EventKind.PlanStalled => Palette.Bad,
+                    EventKind.NoRoute or EventKind.PlanStalled or EventKind.Spotted or EventKind.Detained or EventKind.ObjectiveDropped or EventKind.SlippedAway => Palette.Bad,
                     EventKind.ObjectiveCompleted or EventKind.MissionComplete or EventKind.DoorOpened => Palette.Good,
-                    EventKind.ObjectiveStarted => Palette.Mustard,
+                    EventKind.ObjectiveStarted or EventKind.Complication or EventKind.AlertChanged or EventKind.Noticed => Palette.Mustard,
+                    EventKind.Warning or EventKind.Distracted => Palette.TealLight.Lightened(0.3f),
                     _ => Palette.Cream,
                 };
-                var l = Text($"{sim.Clock.TimeText(e.Tick)}  {e.Text}", 14, color);
+                string prefix = e.Kind == EventKind.Complication ? "! " : "";
+                var l = Text($"{sim.Clock.TimeText(e.Tick)}  {prefix}{e.Text}", 14, color);
                 l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 l.CustomMinimumSize = new Vector2(390, 0);
                 _feed.AddChild(l);
@@ -227,7 +252,8 @@ public partial class Hud : CanvasLayer
 
     /// <summary>Guests' comings and goings would drown out the story; the feed shows crew, staff and patrols.</summary>
     private bool Interesting(SimEvent e) =>
-        e.ActorId < 0 || _host.Sim.Agents[e.ActorId].Role != AgentRole.Guest;
+        (e.ActorId < 0 || _host.Sim.Agents[e.ActorId].Role != AgentRole.Guest) &&
+        !(e.Kind is EventKind.Arrived or EventKind.Departed && e.ActorId >= 0 && _host.Sim.Agents[e.ActorId].Role == AgentRole.Guard);
 
     private static PanelContainer Panel()
     {

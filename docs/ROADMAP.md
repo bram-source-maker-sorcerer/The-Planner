@@ -7,8 +7,8 @@
 | M0 Foundations | WP-1: repository, simulation core, ticks, seeded randomness, event log, tests, CI | **Done** (16 Dec 2026) |
 | M1 PT-1 "Marina Club Night" | WP-2 map, navigation, movement, diorama, camera, pause/speed | **Done** (16 Dec 2026) |
 | | WP-3 objective graph, dependencies, timing, blueprint planning screen, validation | **Done** (16 Dec 2026) |
-| | WP-4 crew behaviour, traits, Attention, patrols, Alert, lock work, complications | Next |
-| | WP-5 orders and contingency cards (channel model, D4) | Planned |
+| | WP-4 crew behaviour, traits, Attention, patrols, Alert, lock work, complications | **Done** (16 Dec 2026) |
+| | WP-5 orders and contingency cards (channel model, D4) | Next |
 | | WP-6 after-action report and replay | Planned |
 | | WP-7 playtest build, tuning, PT-1 report | Planned |
 | M2 Playtest and tune | Director playtests, fixes, balance | Planned |

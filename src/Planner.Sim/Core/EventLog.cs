@@ -14,6 +14,16 @@ public enum EventKind
     DoorOpened,
     PlanStalled,
     MissionComplete,
+    Complication,
+    Noticed,
+    Spotted,
+    AlertChanged,
+    Warning,
+    Decision,
+    Detained,
+    SlippedAway,
+    ObjectiveDropped,
+    Distracted,
 }
 
 /// <summary>

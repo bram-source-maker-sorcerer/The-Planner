@@ -14,9 +14,9 @@ public static class PlanningTests
         c.Issues.Any(i => i.Level == level && i.Text.Contains(text, StringComparison.OrdinalIgnoreCase));
 
     [Test]
-    public static void MissionHasEightObjectivesAndTwoMainGoals()
+    public static void MissionHasNineObjectivesAndTwoMainGoals()
     {
-        Assert.Equal(8, Mission.Objectives.Count, "objectives");
+        Assert.Equal(9, Mission.Objectives.Count, "objectives");
         Assert.Equal(2, Mission.Objectives.Count(o => o.Primary), "main goals");
         Assert.Equal(4, Mission.Crew.Count(), "crew");
         Assert.True(Mission.Briefing.Length > 40, "briefing text");
@@ -34,15 +34,14 @@ public static class PlanningTests
     }
 
     [Test]
-    public static void BasicPlanSucceedsAndDryRunMatchesTheRealRun()
+    public static void BasicPlanHoldsTogether()
     {
         var check = PlanValidator.Check(Mission, Auto(), 1979);
         Assert.True(check.Ready, "no problems: " + string.Join(" | ", check.Issues.Select(i => i.Text)));
-        Assert.Equal(MissionOutcome.Success, check.DryRunOutcome, "dry run succeeds");
-        var sim = new Simulation(Mission, 1979, Auto());
-        Assert.Equal(MissionOutcome.Success, sim.RunToEnd(PlanValidator.DryRunMaxTicks), "real run succeeds");
-        Assert.Equal(check.DryRunTicks, sim.Clock.Tick, "the dry run predicts the real run exactly (no complications yet)");
-        Program.Notes.Add($"Basic plan: {check.DryRunText}");
+        Assert.Equal(MissionOutcome.Success, check.LogicOutcome, "the plan's own logic works");
+        Assert.True(check.Issues.All(i => !i.Text.Contains("21:0") && !i.Text.Contains("Dry run")), "no predicted times or outcomes are shown (D5)");
+        var sim = new Simulation(Mission, 1979, Auto(), SimOptions.LogicOnly);
+        Assert.Equal(MissionOutcome.Success, sim.RunToEnd(PlanValidator.MaxTicks), "logic-only run succeeds");
         var map = sim.Map;
         Assert.Equal(World.TileKind.Door, map.TileAt(new World.GridPos(30, 12)), "office door opened in this run");
         Assert.Equal(World.TileKind.LockedDoor, Mission.Map.TileAt(new World.GridPos(30, 12)), "the mission's own map is untouched");
@@ -123,8 +122,8 @@ public static class PlanningTests
         var p = Auto();
         int at = SimClock.ParseTimeOfDay("21:06");
         p.SetNotBefore("take_ledger", at);
-        var sim = new Simulation(Mission, 5, p);
-        Assert.Equal(MissionOutcome.Success, sim.RunToEnd(PlanValidator.DryRunMaxTicks), "still succeeds");
+        var sim = new Simulation(Mission, 5, p, SimOptions.LogicOnly);
+        Assert.Equal(MissionOutcome.Success, sim.RunToEnd(PlanValidator.MaxTicks), "still succeeds");
         long started = sim.Objectives!.StartedTick("take_ledger")!.Value;
         Assert.True(started >= 6 * 60 * SimClock.TicksPerSecond, $"ledger taken at {sim.Clock.TimeText(started)}, not before 21:06");
         Assert.True(sim.Log.Events.Any(e => e.Kind == EventKind.Waiting && e.Text.Contains("waiting until 21:06")), "the wait is visible");
@@ -135,8 +134,8 @@ public static class PlanningTests
     {
         var p = Auto();
         p.AddWait("open_service_door", "watch_terrace"); // Dutch waits until the lookout is in place
-        var sim = new Simulation(Mission, 5, p);
-        sim.RunToEnd(PlanValidator.DryRunMaxTicks);
+        var sim = new Simulation(Mission, 5, p, SimOptions.LogicOnly);
+        sim.RunToEnd(PlanValidator.MaxTicks);
         var t = sim.Objectives!;
         Assert.True(t.StartedTick("open_service_door") >= t.DoneTick("watch_terrace"), "service door only after the lookout is in place");
     }
@@ -166,15 +165,20 @@ public static class PlanningTests
 
             ulong seed = (ulong)run;
             var check = PlanValidator.Check(Mission, plan, seed);
-            var sim = new Simulation(Mission, seed, plan);
-            var outcome = sim.RunToEnd(PlanValidator.DryRunMaxTicks);
-            Assert.True(outcome != MissionOutcome.InProgress, $"run {run} ended (no silent hang)");
-            if (outcome == MissionOutcome.Success) success++; else stalled++;
+            var logic = new Simulation(Mission, seed, plan, SimOptions.LogicOnly);
+            var logicOutcome = logic.RunToEnd(PlanValidator.MaxTicks);
+            Assert.True(logicOutcome != MissionOutcome.InProgress, $"run {run} (logic) ended (no silent hang)");
+            if (logicOutcome == MissionOutcome.Success) success++; else stalled++;
             if (!check.Ready) problemsPredicted++;
-            if (check.Ready != (outcome == MissionOutcome.Success)) mismatches++;
-            CheckDependencyOrder(sim, run);
+            if (check.Ready != (logicOutcome == MissionOutcome.Success)) mismatches++;
+            CheckDependencyOrder(logic, run);
+
+            // The real night, with surprises and reactions: the same rules must hold, and it must always end.
+            var full = new Simulation(Mission, seed, plan);
+            Assert.True(full.RunToEnd(PlanValidator.MaxTicks) != MissionOutcome.InProgress, $"run {run} (full) ended");
+            CheckDependencyOrder(full, run);
         }
-        Program.Notes.Add($"500 random plans in {sw.ElapsedMilliseconds} ms: {success} succeeded, {stalled} stalled; checker flagged {problemsPredicted}; verdict mismatches {mismatches}");
+        Program.Notes.Add($"500 random plans (each run twice: logic only, and the full night) in {sw.ElapsedMilliseconds} ms: logic {success} worked, {stalled} stuck; checker flagged {problemsPredicted}; verdict mismatches {mismatches}");
         Assert.Equal(0, mismatches, "checker verdict matches the real outcome");
         Assert.True(success > 20 && stalled > 20, "the sample covers both good and broken plans");
     }
@@ -192,14 +196,15 @@ public static class PlanningTests
             Assert.True(e.Tick >= t.NotBeforeTick(def.Id), $"run {run}: {def.Id} started before its start time");
             var worker = sim.Agents[e.ActorId];
             Assert.Equal(t.Plan.AssigneeOf(def.Id), worker.Name, $"run {run}: {def.Id} done by the assigned crew member");
+            Assert.True(!t.IsDropped(def.Id) || t.DoneTick(def.Id) is null, $"run {run}: {def.Id} is not both dropped and done");
         }
     }
 
     [Test]
     public static void ReportChainLinksCompletionToItsCause()
     {
-        var sim = new Simulation(Mission, 3, Auto());
-        sim.RunToEnd(PlanValidator.DryRunMaxTicks);
+        var sim = new Simulation(Mission, 3, Auto(), SimOptions.LogicOnly);
+        sim.RunToEnd(PlanValidator.MaxTicks);
         var events = sim.Log.Events;
         var ledgerStarted = events.First(e => e.Kind == EventKind.ObjectiveStarted && e.Text.Contains("Take the Harbour Ledger"));
         // Follow the cause links back: the ledger start must trace back to the office door being opened.
@@ -208,6 +213,7 @@ public static class PlanningTests
         Assert.True(chain.Any(e => e.Kind == EventKind.ObjectiveCompleted && e.Text.Contains("Open the office door")) ||
                     chain.Any(e => e.Kind == EventKind.Arrived), "the ledger start is linked to how Dutch got there");
         Assert.True(events.Any(e => e.Kind == EventKind.DoorOpened && e.Text.Contains("Commodore's office")), "door opening is logged");
+        Assert.True(events.Any(e => e.Kind == EventKind.Distracted && e.Text.StartsWith("Sal")), "the distraction is logged");
         Assert.True(events.Any(e => e.Kind == EventKind.MissionComplete), "mission completion is logged");
     }
 

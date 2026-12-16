@@ -9,12 +9,14 @@ namespace Planner.Sim;
 
 /// <summary>A mission's starting setup: its map, its people and when it starts. Loaded from data files.</summary>
 public sealed record MissionDefinition(string Id, string Name, MissionMap Map, int StartSecondOfDay, IReadOnlyList<AgentSpec> Agents,
-    IReadOnlyList<ObjectiveDef> Objectives, string Briefing)
+    IReadOnlyList<ObjectiveDef> Objectives, string Briefing, IReadOnlyList<ComplicationDef> Complications,
+    int ComplicationsMin, int ComplicationsMax, int ComplicationWindowFrom, int ComplicationWindowTo)
 {
     public IEnumerable<AgentSpec> Crew => Agents.Where(a => a.Role == AgentRole.Crew);
 }
 
-public sealed record AgentSpec(string Name, AgentRole Role, string Specialty, Traits Traits, double TilesPerSecond, string Spawn, BehaviourSpec Behaviour);
+public sealed record AgentSpec(string Name, AgentRole Role, string Specialty, Traits Traits, double TilesPerSecond, string Spawn, BehaviourSpec Behaviour,
+    ObserverSpec? Observer = null);
 
 public sealed record BehaviourSpec(string Kind, IReadOnlyList<StopSpec>? Stops, bool Loop, IReadOnlyList<string>? Rooms,
     double WaitMin, double WaitMax, string? Intention, string? Cause);
@@ -53,7 +55,8 @@ public static class MissionLibrary
             a.TilesPerSecond <= 0 ? 1.4 : a.TilesPerSecond,
             a.Spawn,
             new BehaviourSpec(a.Behaviour.Kind, a.Behaviour.Stops, a.Behaviour.Loop, a.Behaviour.Rooms,
-                a.Behaviour.WaitMin, a.Behaviour.WaitMax, a.Behaviour.Intention, a.Behaviour.Cause))).ToList();
+                a.Behaviour.WaitMin, a.Behaviour.WaitMax, a.Behaviour.Intention, a.Behaviour.Cause),
+            a.Observer is { } ob ? new ObserverSpec(ob.Awareness, ob.Radius, ob.Watches ?? []) : null)).ToList();
         foreach (var a in agents)
         {
             map.Point(a.Spawn);
@@ -63,7 +66,8 @@ public static class MissionLibrary
             o.Id, o.Title, o.Description ?? "", o.Point, SimClock.SecondsToTicks(o.WorkSeconds),
             o.Requirement is { } r ? new Requirement(r.Trait, r.Min, r.Hard) : null,
             o.OpensDoor is { } d ? new GridPos(d.X, d.Y) : null,
-            o.Requires ?? [], o.SameAssigneeAs, o.Primary)).ToList();
+            o.Requires ?? [], o.SameAssigneeAs, o.Primary,
+            o.Effect is { } ef ? new ObjectiveEffect(ef.Kind, ef.Target, ef.Seconds) : null)).ToList();
         var ids = objectives.Select(o => o.Id).ToHashSet();
         foreach (var o in objectives)
         {
@@ -73,7 +77,18 @@ public static class MissionLibrary
             if (o.SameAssigneeAs is { } same && !ids.Contains(same)) throw new FormatException($"Objective '{o.Id}' refers to unknown '{same}'.");
             if (o.OpensDoor is { } door && map.TileAt(door) != TileKind.LockedDoor) throw new FormatException($"Objective '{o.Id}' opens {door}, which is not a locked door.");
         }
-        return new MissionDefinition(dto.Id, dto.Name, map, SimClock.ParseTimeOfDay(dto.StartTime), agents, objectives, dto.Briefing ?? "");
+        var complications = (dto.Complications ?? []).Select(c => new ComplicationDef(c.Id, c.Kind, c.Text, c.Room, c.Point, c.Seconds,
+            c.Door is { } d ? new GridPos(d.X, d.Y) : null, c.Stops, c.Objective)).ToList();
+        foreach (var c in complications)
+        {
+            if (c.Point is { } cp) map.Point(cp);
+            foreach (var s in c.Stops ?? []) map.Point(s);
+            if (c.Objective is { } co && !ids.Contains(co)) throw new FormatException($"Complication '{c.Id}' refers to unknown objective '{co}'.");
+        }
+        var window = dto.ComplicationWindow ?? [60, 300];
+        var count = dto.ComplicationCount ?? [1, 3];
+        return new MissionDefinition(dto.Id, dto.Name, map, SimClock.ParseTimeOfDay(dto.StartTime), agents, objectives, dto.Briefing ?? "",
+            complications, count[0], count[1], window[0], window[1]);
     }
 
     internal static IBehaviour CreateBehaviour(BehaviourSpec spec) => spec.Kind switch
@@ -83,6 +98,9 @@ public static class MissionLibrary
             (spec.Stops ?? []).Select(s => new RouteStop(s.Point, SimClock.SecondsToTicks(s.WaitSeconds), s.Intention)).ToList(),
             spec.Loop, spec.Cause ?? "following orders"),
         "plan" => new PlanBehaviour(),
+        "guard" => new GuardBehaviour(new RouteBehaviour(
+            (spec.Stops ?? []).Select(s => new RouteStop(s.Point, SimClock.SecondsToTicks(s.WaitSeconds), s.Intention)).ToList(),
+            true, spec.Cause ?? "patrol route")),
         "wander" => new WanderBehaviour(spec.Rooms ?? [], SimClock.SecondsToTicks(spec.WaitMin), SimClock.SecondsToTicks(spec.WaitMax)),
         _ => throw new FormatException($"Unknown behaviour kind '{spec.Kind}'."),
     };
@@ -97,10 +115,14 @@ public static class MissionLibrary
     private sealed record MapDto(string Id, string Name, int TileSize, List<string> Rows, List<RoomDto> Rooms, Dictionary<string, PointDto> Points);
     private sealed record RoomDto(string Name, string Kind, int X0, int Y0, int X1, int Y1);
     private sealed record PointDto(int X, int Y);
-    private sealed record MissionDto(string Id, string Name, string Map, string StartTime, string? Briefing, List<AgentDto> Agents, List<ObjectiveDto>? Objectives);
+    private sealed record MissionDto(string Id, string Name, string Map, string StartTime, string? Briefing, List<AgentDto> Agents, List<ObjectiveDto>? Objectives,
+        List<ComplicationDto>? Complications, int[]? ComplicationCount, int[]? ComplicationWindow);
+    private sealed record ComplicationDto(string Id, string Kind, string Text, string? Room, string? Point, int Seconds, PointDto? Door, List<string>? Stops, string? Objective);
+    private sealed record ObserverDto(int Awareness, int Radius, List<string>? Watches);
+    private sealed record EffectDto(string Kind, string? Target, int Seconds);
     private sealed record ObjectiveDto(string Id, string Title, string? Description, string Point, double WorkSeconds, RequirementDto? Requirement,
-        PointDto? OpensDoor, List<string>? Requires, string? SameAssigneeAs, bool Primary);
+        PointDto? OpensDoor, List<string>? Requires, string? SameAssigneeAs, bool Primary, EffectDto? Effect);
     private sealed record RequirementDto(string Trait, int Min, bool Hard);
-    private sealed record AgentDto(string Name, string Role, string? Specialty, Traits? Traits, double TilesPerSecond, string Spawn, BehaviourDto Behaviour);
+    private sealed record AgentDto(string Name, string Role, string? Specialty, Traits? Traits, double TilesPerSecond, string Spawn, BehaviourDto Behaviour, ObserverDto? Observer);
     private sealed record BehaviourDto(string Kind, List<StopSpec>? Stops, bool Loop, List<string>? Rooms, double WaitMin, double WaitMax, string? Intention, string? Cause);
 }

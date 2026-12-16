@@ -24,6 +24,7 @@ public partial class Main : Node2D
     private PlanningPanel? _planning;
     private CanvasLayer? _planBar;
     private bool _executing;
+    private int _night;
 
     public override void _Ready()
     {
@@ -40,7 +41,7 @@ public partial class Main : Node2D
         AddChild(_camera);
         _camera.MakeCurrent();
 
-        if (args.ContainsKey("start")) StartExecution();
+        if (args.ContainsKey("start")) StartExecution(); // night 0 = the seed given
         else EnterPlanning();
 
         if (args.TryGetValue("screenshot", out var shotPath))
@@ -78,7 +79,7 @@ public partial class Main : Node2D
         _planning = new PlanningPanel();
         _planning.Init(_mission, _plan);
         _planning.PlanChanged = RefreshPlan;
-        _planning.StartRequested = StartExecution;
+        _planning.StartRequested = () => Callable.From(StartNewNight).CallDeferred();
         _planning.SelectionChanged = id => _world.HighlightObjective = id;
         AddChild(_planning);
         RefreshPlan();
@@ -93,6 +94,15 @@ public partial class Main : Node2D
 
     // ---------- Execution ----------
 
+    /// <summary>Each new attempt is a new night (new surprises); "Watch again" replays the same night exactly.</summary>
+    private void StartNewNight()
+    {
+        _night++;
+        StartExecution();
+    }
+
+    private ulong NightSeed => _seed + (ulong)_night * 7919UL;
+
     private void StartExecution()
     {
         _executing = true;
@@ -102,7 +112,7 @@ public partial class Main : Node2D
         _planBar = null;
         _hud?.QueueFree();
 
-        _host = new SimHost(new Simulation(_mission, _seed, _plan));
+        _host = new SimHost(new Simulation(_mission, NightSeed, _plan));
         _world.Init(_host);
         _world.Mode = ViewMode.Diorama;
         _world.PlanToShow = null;
@@ -110,6 +120,7 @@ public partial class Main : Node2D
         _world.Selected = null;
 
         _hud = new Hud();
+        _hud.Night = _night;
         _hud.Init(_host);
         _hud.ModeRequested = SetMode;
         _hud.BackToPlanRequested = () => Callable.From(EnterPlanning).CallDeferred();

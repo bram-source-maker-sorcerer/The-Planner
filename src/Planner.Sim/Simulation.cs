@@ -2,6 +2,7 @@ using Planner.Sim.Agents;
 using Planner.Sim.Core;
 using Planner.Sim.Navigation;
 using Planner.Sim.Planning;
+using Planner.Sim.Security;
 using Planner.Sim.World;
 
 namespace Planner.Sim;
@@ -15,7 +16,22 @@ public enum MissionOutcome
 {
     InProgress,
     Success,
+    /// <summary>The main goals were reached, but not everyone got away (decision D3).</summary>
+    PartialSuccess,
+    /// <summary>The job could not be finished because of what happened on the night.</summary>
+    Failed,
+    /// <summary>The plan itself got stuck (nobody could continue), with nothing going wrong.</summary>
     Stalled,
+}
+
+/// <summary>
+/// Surprises: complications happen. Reactions: guests, staff and the watchman notice the crew and the crew react.
+/// The planning screen's logic check runs with both off, to judge the plan itself and nothing else (decision D5).
+/// </summary>
+public sealed record SimOptions(bool Surprises = true, bool Reactions = true)
+{
+    public static readonly SimOptions Full = new();
+    public static readonly SimOptions LogicOnly = new(false, false);
 }
 
 public sealed class Simulation
@@ -33,6 +49,9 @@ public sealed class Simulation
     public MissionMap Map { get; }
     /// <summary>Objective progress; null when the mission runs without a plan (crew stand by).</summary>
     public ObjectiveTracker? Objectives { get; }
+    public SimOptions Options { get; }
+    public SecuritySystem Security { get; }
+    public Complications Complications { get; }
     public MissionOutcome Outcome { get; private set; } = MissionOutcome.InProgress;
     public long? OutcomeTick { get; private set; }
     public string OutcomeText { get; private set; } = "";
@@ -45,9 +64,10 @@ public sealed class Simulation
     /// <summary>Raised after every completed tick (tests and the after-action recorder listen here).</summary>
     public event Action<Simulation>? Stepped;
 
-    public Simulation(MissionDefinition mission, ulong seed, Plan? plan = null)
+    public Simulation(MissionDefinition mission, ulong seed, Plan? plan = null, SimOptions? options = null)
     {
         Mission = mission;
+        Options = options ?? SimOptions.Full;
         Map = mission.Map.Clone();
         Clock = new SimClock(mission.StartSecondOfDay);
         Random = new SimRandom(seed);
@@ -58,11 +78,13 @@ public sealed class Simulation
         {
             int speed = (int)Math.Round(spec.TilesPerSecond * mission.Map.TileSize / SimClock.TicksPerSecond);
             var agent = new Agent(id, spec.Name, spec.Role, spec.Specialty, spec.Traits, speed,
-                MissionLibrary.CreateBehaviour(spec.Behaviour), Map.CenterOf(Map.Point(spec.Spawn)));
+                MissionLibrary.CreateBehaviour(spec.Behaviour), Map.CenterOf(Map.Point(spec.Spawn)), spec.Observer);
             _agents.Add(agent);
             _agentRandom[id] = Random.Fork($"agent:{id}:{spec.Name}");
             id++;
         }
+        Security = new SecuritySystem(this, Options.Reactions && plan != null);
+        Complications = new Complications(this, Options.Surprises && plan != null);
         Log.Add(0, EventKind.MissionStarted, -1, $"{mission.Name} begins at {Clock.TimeText(0)}", "mission start");
     }
 
@@ -76,13 +98,16 @@ public sealed class Simulation
     {
         long tick = Clock.Tick;
         foreach (var a in _agents) a.StorePrevious();
+        Complications.Update();
         foreach (var a in _agents)
         {
+            if (a.Behaviour is PlanBehaviour pb && pb.WantsToReact(this, a)) a.Behaviour.Think(this, a);
             if (a.Activity == AgentActivity.Waiting && tick >= a.WaitUntilTick) a.SetIdle();
             if (a.Activity == AgentActivity.Idle) a.Behaviour.Think(this, a);
             if (a.Activity == AgentActivity.Walking && a.StepMovement(Map))
                 a.Behaviour.Think(this, a); // react on the same tick as arriving
         }
+        Security.Update();
         CheckOutcome();
         Clock.Advance();
         Stepped?.Invoke(this);
@@ -121,14 +146,39 @@ public sealed class Simulation
         return true;
     }
 
-    /// <summary>Success when every main goal is done; stalled when the crew can make no more progress.</summary>
+    /// <summary>All the objectives of a crew member who can no longer take part are dropped.</summary>
+    public void DropObjectivesOf(Agent agent, string reason, int causedBy)
+    {
+        if (Objectives is null) return;
+        foreach (var id in Objectives.Plan.Order)
+            if (Objectives.Plan.AssigneeOf(id) == agent.Name && !Objectives.IsDone(id))
+                Objectives.Drop(id, reason, causedBy);
+    }
+
+    /// <summary>
+    /// Success when every main goal is done (partial if someone was caught or left); failed when a main goal can no
+    /// longer happen because of the night's events; stalled when the plan itself leaves the crew unable to continue.
+    /// </summary>
     private void CheckOutcome()
     {
         if (Objectives is null || Outcome != MissionOutcome.InProgress) return;
+        var crew = _agents.Where(a => a.Role == AgentRole.Crew).ToList();
+        var lostCrew = crew.Where(a => !a.IsActive).Select(a => $"{a.Name} {(a.Condition == AgentCondition.Detained ? "was caught" : "slipped away")}").ToList();
         if (Objectives.AllPrimaryDone)
         {
-            SetOutcome(MissionOutcome.Success, $"Job done at {Clock.TimeText(Clock.Tick)}: every main goal is complete.",
-                EventKind.MissionComplete, "all main goals complete");
+            if (lostCrew.Count == 0)
+                SetOutcome(MissionOutcome.Success, $"Job done at {Clock.TimeText(Clock.Tick)}: the ledger is on the boat and the whole crew got away.",
+                    EventKind.MissionComplete, "all main goals complete");
+            else
+                SetOutcome(MissionOutcome.PartialSuccess, $"Job done at {Clock.TimeText(Clock.Tick)}, at a cost: {string.Join(", ", lostCrew)}.",
+                    EventKind.MissionComplete, "all main goals complete, not everyone got away");
+            return;
+        }
+        var lostGoal = Mission.Objectives.FirstOrDefault(o => o.Primary && Objectives.IsLost(o.Id));
+        if (lostGoal != null && lostCrew.Count > 0)
+        {
+            SetOutcome(MissionOutcome.Failed, $"The job failed at {Clock.TimeText(Clock.Tick)}: {string.Join(", ", lostCrew)}, so “{lostGoal.Title}” could not happen.",
+                EventKind.PlanStalled, "a main goal became impossible");
             return;
         }
         bool progressing = false;
@@ -136,7 +186,7 @@ public sealed class Simulation
         foreach (var a in _agents)
         {
             if (a.Behaviour is not PlanBehaviour pb) continue;
-            if (pb.Status is CrewStatus.Moving or CrewStatus.Working or CrewStatus.WaitingForTime) progressing = true;
+            if (pb.Status is CrewStatus.Moving or CrewStatus.Working or CrewStatus.WaitingForTime or CrewStatus.LyingLow or CrewStatus.Fleeing) progressing = true;
             else if (pb.Status is CrewStatus.WaitingForOthers or CrewStatus.Blocked) waiting.Add($"{a.Name} is {a.Intention}");
         }
         if (progressing) { _quietSince = -1; return; }
@@ -146,7 +196,10 @@ public sealed class Simulation
         var unassigned = Mission.Objectives.Where(o => o.Primary && !Objectives.Plan.IsAssigned(o.Id)).Select(o => o.Title).ToList();
         string why = waiting.Count > 0 ? string.Join("; ", waiting) : unassigned.Count > 0
             ? $"nobody was assigned to: {string.Join(", ", unassigned)}" : "nobody has anything left to do";
-        SetOutcome(MissionOutcome.Stalled, $"The plan stalled at {Clock.TimeText(Clock.Tick)}: {why}.", EventKind.PlanStalled, why);
+        if (lostCrew.Count > 0)
+            SetOutcome(MissionOutcome.Failed, $"The job failed at {Clock.TimeText(Clock.Tick)}: {string.Join(", ", lostCrew)}; {why}.", EventKind.PlanStalled, why);
+        else
+            SetOutcome(MissionOutcome.Stalled, $"The plan stalled at {Clock.TimeText(Clock.Tick)}: {why}.", EventKind.PlanStalled, why);
     }
 
     private void SetOutcome(MissionOutcome outcome, string text, EventKind kind, string cause)
@@ -178,6 +231,8 @@ public sealed class Simulation
         }
         Log.AddToHash(ref h);
         Objectives?.AddToHash(ref h);
+        Security.AddToHash(ref h);
+        Complications.AddToHash(ref h);
         h.Add(_quietSince);
         h.Add((int)Outcome);
         return h.Value;

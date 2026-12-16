@@ -35,3 +35,13 @@
 - Is planning understandable without help? Are the problem messages clear?
 - Do the crew visibly follow your plan, and wait when they should?
 - Nothing goes wrong during the job yet: guards and guests do not react until WP-4.
+
+## New in this build (WP-4)
+
+- **Club: Calm / Wary / Alarmed** at the top shows how suspicious the club is.
+- The small bar under a crew member's name is **Attention**: how closely someone is watching them. When it fills
+  up they are spotted. Staff-only rooms and lock work draw attention; composed crew draw less.
+- Rosa distracting Sal stops Sal watching the service corridor for a while. Teddy on the terrace radios warnings.
+- Crew react in character: Lou presses on, Dutch ducks out of sight and comes back, nervous crew may slip away.
+- Surprises (marked "!") can happen: a wandering guest, a locked door, a changed patrol, early fireworks, a late boat.
+- Every "Start the job" is a new night. "Watch again" replays the same night exactly.

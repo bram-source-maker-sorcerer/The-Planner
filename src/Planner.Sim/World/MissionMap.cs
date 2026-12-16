@@ -100,6 +100,32 @@ public sealed class MissionMap
     /// <summary>An independent copy, so doors opened in one mission run never affect another run.</summary>
     public MissionMap Clone() => new(this);
 
+    /// <summary>Locks an ordinary door (a complication: staff lock up).</summary>
+    public void LockDoor(GridPos p, int tier)
+    {
+        int i = p.Y * Width + p.X;
+        if (_tiles[i] != TileKind.Door) return;
+        _tiles[i] = TileKind.LockedDoor;
+        _lockTier[i] = (byte)tier;
+    }
+
+    /// <summary>Clear line of sight between two tiles: walls, palms and locked doors block it.</summary>
+    public bool LineOfSight(GridPos a, GridPos b)
+    {
+        int x0 = a.X, y0 = a.Y, x1 = b.X, y1 = b.Y;
+        int dx = Math.Abs(x1 - x0), dy = -Math.Abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+        while (true)
+        {
+            if ((x0 != a.X || y0 != a.Y) && (x0 != b.X || y0 != b.Y))
+                if (TileAt(x0, y0) is TileKind.Wall or TileKind.Palm or TileKind.LockedDoor) return false;
+            if (x0 == x1 && y0 == y1) return true;
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+    }
+
     /// <summary>Turns a locked door into an ordinary door (after a crew member has worked the lock).</summary>
     public void UnlockDoor(GridPos p)
     {
@@ -165,5 +191,6 @@ public sealed class MissionMap
         h.Add(Width);
         h.Add(Height);
         foreach (var t in _tiles) h.Add((byte)t);
+        foreach (var t in _lockTier) h.Add(t);
     }
 }
