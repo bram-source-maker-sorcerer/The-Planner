@@ -135,6 +135,7 @@ public partial class Main : Node2D
         _hud.Init(_host);
         _hud.ModeRequested = SetMode;
         _hud.BackToPlanRequested = () => Callable.From(EnterPlanning).CallDeferred();
+        _hud.ReportRequested = ShowReport;
         _hud.WatchAgainRequested = () =>
         {
             _replayOrders = _host.Sim.Orders.Issued.ToList(); // same night, same orders
@@ -142,6 +143,40 @@ public partial class Main : Node2D
         };
         AddChild(_hud);
         FitCamera();
+    }
+
+    private ReportView? _report;
+
+    private void ShowReport()
+    {
+        _host.SetPaused(true);
+        _report?.QueueFree();
+        var r = Planner.Sim.Reporting.AfterActionReport.Build(_host.Sim);
+        _report = new ReportView();
+        _report.Init(r, _host.Sim.Clock, _host.Sim.Agents.Where(a => a.Role == Planner.Sim.Agents.AgentRole.Crew).Select(a => a.Name).ToList(), _night);
+        _report.BackToPlan = () => { _report?.QueueFree(); Callable.From(EnterPlanning).CallDeferred(); };
+        _report.WatchAgain = () =>
+        {
+            _replayOrders = _host.Sim.Orders.Issued.ToList();
+            _report?.QueueFree();
+            Callable.From(StartExecution).CallDeferred();
+        };
+        _report.JumpTo = tick =>
+        {
+            _replayOrders = _host.Sim.Orders.Issued.ToList();
+            _report?.QueueFree();
+            Callable.From(() => ReplayFrom(tick)).CallDeferred();
+        };
+        AddChild(_report);
+    }
+
+    /// <summary>Replays the same night (same orders) and stops a few seconds before the chosen moment.</summary>
+    private void ReplayFrom(long tick)
+    {
+        StartExecution();
+        long target = Math.Max(0, tick - 5 * Planner.Sim.Core.SimClock.TicksPerSecond);
+        while (_host.Sim.Clock.Tick < target && _host.Sim.Outcome == MissionOutcome.InProgress) _host.Sim.Step();
+        _host.SetPaused(true);
     }
 
     public override void _Process(double delta)
@@ -233,6 +268,12 @@ public partial class Main : Node2D
         if (args.TryGetValue("select", out var who)) _world.Selected = _host.Sim.FindAgent(who);
         if (args.TryGetValue("objective", out var obj)) _planning?.Select(obj);
         if (args.ContainsKey("scroll")) _planning?.ScrollToEnd();
+        if (args.ContainsKey("report"))
+        {
+            _host.Sim.RunToEnd(Planner.Sim.Planning.PlanValidator.MaxTicks);
+            ShowReport();
+            if (args.TryGetValue("hover", out var hv)) Callable.From(() => HoverFirst(int.Parse(hv))).CallDeferred();
+        }
         if (args.TryGetValue("zoom", out var zs))
         {
             float z = float.Parse(zs, System.Globalization.CultureInfo.InvariantCulture);
@@ -248,6 +289,12 @@ public partial class Main : Node2D
         image.SavePng(path);
         GD.Print($"Screenshot saved: {path} (tick {_host.Sim.Clock.Tick})");
         GetTree().Quit();
+    }
+
+    private void HoverFirst(int index)
+    {
+        foreach (var n in _report!.FindChildren("*", "", true, false))
+            if (n is TimelineView tv) tv.HoverMarker(index);
     }
 
     private static Dictionary<string, string> ParseArgs()

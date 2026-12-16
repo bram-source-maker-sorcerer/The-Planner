@@ -25,6 +25,8 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | D6 | Lou becomes the getaway boat skipper: he brings the boat in on the signal; the ledger cannot leave without him (16 Dec 2026) |
 | D8 | Difficulty target: a sensible (basic) plan succeeds about 2 nights in 3 (16 Dec 2026) |
 | D9 | Crew only lose their nerve and leave the job when the club is Alarmed, never just from being watched (16 Dec 2026) |
+| D10 | Without a radio post, orders keep travelling by word of mouth in about 20 seconds (16 Dec 2026) |
+| D11 | After-action report centres on a visual timeline, the story of the night and crew scorecards; the vision's required "lessons for future missions" stay as a short section (16 Dec 2026) |
 | D7 | Linking objectives (list on each card vs drawing arrows on the blueprint): decided after the Director plays Build 4 |
 | — | Engine Godot 4.8 (.NET) with C#; repository `bram-source-maker-sorcerer/The-Planner`; local copy in Documents\The Planner (16 Dec 2026) |
 | — | M0 + M1 authorised (16 Dec 2026): "Proceed with the first work packages" |
@@ -57,4 +59,7 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | T-22 | 2026-12-16 | Channel (D4): radio via the lookout at his post = 3 s; otherwise word of mouth = 20 s. Very daring crew may ignore "wait"; timid crew may not dare "carry on" while hiding | Orders matter but never puppet the crew |
 | T-23 | 2026-12-16 | Plan B cards: up to 3; triggers club alarmed / someone (or a named crew member) caught / objective not done by a time; responses call it off / everyone lies low a minute / someone takes over an objective; fire once, automatically or on order | Abstract contingency conditions without programming (vision §7) |
 | T-24 | 2026-12-16 | Every order is recorded with its tick; "Watch again" replays the night including the orders | Exact replays for learning and for the after-action report |
+| T-25 | 2026-12-16 | The report is built only from the event log, the objective tracker and a tick-by-tick recorder; every line carries the ids of its source events | Vision §16 and risk 6: the report can be checked against the night |
+| T-26 | 2026-12-16 | Fictional money: ledger $30,000; expenses $2,000; $5,000 per crew member caught. Reputation and unavailability are reported now and take effect with the organization (M3) | Vision §16 financial results and consequences, without building M3 early |
+| T-27 | 2026-12-16 | "Jump to a moment": clicking a timeline mark replays the same night (same orders) and pauses 5 s before that moment | Learning from results (vision §16) |
 | T-10 | 2026-12-16 | Pause and speed are viewing controls and are not written to the mission event log; orders (WP-5) will be | Keeps "same plan + seed = same mission" true at every speed |

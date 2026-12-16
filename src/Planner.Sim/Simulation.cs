@@ -55,6 +55,8 @@ public sealed class Simulation
     public SecuritySystem Security { get; }
     public Complications Complications { get; }
     public OrderSystem Orders { get; }
+    /// <summary>Observes the night for the after-action report (never changes anything).</summary>
+    public Reporting.NightRecorder Recorder { get; }
     public MissionOutcome Outcome { get; private set; } = MissionOutcome.InProgress;
     public long? OutcomeTick { get; private set; }
     public string OutcomeText { get; private set; } = "";
@@ -89,6 +91,7 @@ public sealed class Simulation
         Security = new SecuritySystem(this, Options.Reactions && plan != null);
         Complications = new Complications(this, Options.Surprises && plan != null);
         Orders = new OrderSystem(this, replayOrders);
+        Recorder = new Reporting.NightRecorder(this);
         Log.Add(0, EventKind.MissionStarted, -1, $"{mission.Name} begins at {Clock.TimeText(0)}", "mission start");
     }
 
@@ -114,6 +117,7 @@ public sealed class Simulation
         }
         Security.Update();
         CheckOutcome();
+        Recorder.Record();
         Clock.Advance();
         Stepped?.Invoke(this);
     }

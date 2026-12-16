@@ -55,3 +55,11 @@
 - **Plan B** cards on the planning screen (scroll to the bottom of the plan): "If … then …". They act by themselves
   when the moment comes, or when you choose them from the Plan B list during the job.
 - **Watch again** now replays the night including your orders.
+
+## New in this build (WP-6)
+
+- When the night ends, press **See the report** on the banner.
+- The report shows a **timeline** (what each crew member was doing, minute by minute), the **story of the night**,
+  **crew scorecards**, which parts of the plan happened, **changes from the plan**, **money**, **consequences** and
+  **lessons**. Everything in it comes from what actually happened that night.
+- Hover a mark on the timeline to read it; **click** it to replay the same night from just before that moment.

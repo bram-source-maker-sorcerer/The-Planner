@@ -33,6 +33,7 @@ public partial class Hud : CanvasLayer
     public Action<ViewMode>? ModeRequested;
     public Action? BackToPlanRequested;
     public Action? WatchAgainRequested;
+    public Action? ReportRequested;
     public ViewMode Mode { get; set; }
 
     public void Init(SimHost host)
@@ -125,6 +126,9 @@ public partial class Hud : CanvasLayer
         bannerCol.AddChild(_bannerText);
         var bannerButtons = new HBoxContainer();
         bannerButtons.AddThemeConstantOverride("separation", 8);
+        var reportButton = MakeButton("See the report", () => ReportRequested?.Invoke());
+        reportButton.AddThemeColorOverride("font_color", Palette.Mustard);
+        bannerButtons.AddChild(reportButton);
         bannerButtons.AddChild(MakeButton("Back to the plan", () => BackToPlanRequested?.Invoke()));
         bannerButtons.AddChild(MakeButton("Watch again", () => WatchAgainRequested?.Invoke()));
         bannerButtons.AddChild(MakeButton("Keep watching", () => _banner.Visible = false));

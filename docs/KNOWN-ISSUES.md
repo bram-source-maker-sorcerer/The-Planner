@@ -8,6 +8,8 @@
 | KI-3 | Partial success is rare: a caught crew member usually carries something essential | Mostly clean success or failure | WP-7 tuning / more crew roles |
 | KI-8 | The basic plan finishes in about 4.3 game minutes; the target is 5 to 8 | Slightly short | WP-7 tuning |
 | KI-11 | Guests passing through the service corridor are the main cause of failed basic plans, and the player has no direct counter yet | Some failures feel like bad luck | WP-5 (orders: wait, plan B) and WP-7 tuning |
+| KI-14 | Reputation, unavailability and money are shown but do not carry over between nights yet | Nothing persists | M3 (organization) |
+| KI-15 | The timeline's marks can bunch up when several things happen in the same few seconds | Hover shows only the nearest | M5 visual pass |
 | KI-12 | Bubbles can overlap when several people stand together | Harder to read in crowded spots | M5 visual pass |
 | KI-9 | Dependencies are added from a list on each card, not by drawing arrows on the blueprint | Slower than drawing | Revisit after your feedback |
 | KI-10 | Lou has no task in the basic plan | Fixed in WP-4: Lou brings the boat in (D6) | Fixed |

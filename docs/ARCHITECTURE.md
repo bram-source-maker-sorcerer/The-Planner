@@ -66,6 +66,15 @@ tests/Planner.Sim.Tests ─ runs whole missions headless, checks determinism, ro
   (drop the current objective), do next (priority to the top), leave (call it off: nearest way out).
 - `Simulation(..., replayOrders)` replays a night exactly, orders included.
 
+## After-action report (WP-6)
+
+- `NightRecorder` (attached to every simulation) records each crew member's state per tick as timeline segments,
+  and their peak attention. It only observes.
+- `AfterActionReport.Build(sim)`: objectives (done / did not happen / not in the plan), the story of the night,
+  changes from the plan (orders, plan B, dropped objectives), crew scorecards, money, consequences, lessons, timeline
+  segments and marks. Every line lists the event ids it was written from.
+- Godot `ReportView` + `TimelineView`: the report screen; clicking a mark replays the night from just before it.
+
 ## Folders
 
 | Path | Contents |

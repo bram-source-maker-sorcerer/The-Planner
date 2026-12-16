@@ -9,8 +9,8 @@
 | | WP-3 objective graph, dependencies, timing, blueprint planning screen, validation | **Done** (16 Dec 2026) |
 | | WP-4 crew behaviour, traits, Attention, patrols, Alert, lock work, complications | **Done** (16 Dec 2026) |
 | | WP-5 orders and contingency cards (channel model, D4) | **Done** (16 Dec 2026) |
-| | WP-6 after-action report and replay | Next |
-| | WP-7 playtest build, tuning, PT-1 report | Planned |
+| | WP-6 after-action report and replay | **Done** (16 Dec 2026) |
+| | WP-7 playtest build, tuning, PT-1 report | Next |
 | M2 Playtest and tune | Director playtests, fixes, balance | Planned |
 | **Gate G1** | Fun proven — Director decides whether to continue | |
 

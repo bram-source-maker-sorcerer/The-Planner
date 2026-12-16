@@ -1,6 +1,6 @@
 # Current status
 
-**16 Dec 2026: WP-1 to WP-5 complete.** Next is WP-6: the after-action report (timeline, causes, crew performance, lessons) and replay viewing.
+**16 Dec 2026: WP-1 to WP-6 complete.** Next is WP-7: playtest build, tuning with the Director's feedback, and the PT-1 report (fun gate preparation).
 
 | Area | State |
 | --- | --- |
@@ -18,6 +18,6 @@
 | Orders during the mission via radio or word of mouth (D4); crew follow in character | Done |
 | Plan B cards (up to 3), automatic or on order; calling the job off | Done |
 | "Watch again" replays the night with your orders | Done |
-| After-action report | Not started (WP-6) |
+| After-action report: timeline, story, crew scorecards, plan results, changes, money, consequences, lessons; jump to a moment | Done |
 
 Reports: `docs/reports/`.

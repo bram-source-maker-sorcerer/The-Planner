@@ -7,18 +7,15 @@
 - Visual checks: the game can take its own screenshots
   (`godot --path game -- --sim-seconds=120 --screenshot=out.png --view=diorama|overlay|blueprint --select=Name`).
 
-## Latest results: WP-5 (16 Dec 2026)
+## Latest results: WP-6 (16 Dec 2026)
 
-55 passed, 0 failed (about 18 s).
+60 passed, 0 failed (about 20 s).
 
 | Area | Tests |
 | --- | --- |
-| Everything from WP-1 to WP-4 | As before (45 tests), unchanged results: basic plan 132/200 clean, careless 7/200 |
-| Wait and carry on | an order to wait holds Dutch's lock work; "carry on" resumes it and the job still succeeds |
-| Channel | radio orders arrive after exactly 3 s and name the radio operator; without a lookout they take exactly 20 s and say so |
-| In character | over 200 nights an order to wait was ignored by daring Lou 35 times and by cautious Teddy never |
-| Skip | skipping the office door is logged and makes the ledger impossible (the mission fails, explained) |
-| Do next | Lou signals the boat first when told to |
-| Call it off | everyone heads out; Lou leaves on the boat; outcome "called off: N got away" |
-| Plan B | "if alarmed, call it off" fired on 45 of 60 careless nights and got the crew out; "someone takes over" reassigns and is logged in plain words; a too-early deadline that would call off even a quiet night is flagged in planning |
-| Replay | a night with orders replayed from the order list gives identical checksums at every tick |
+| Everything from WP-1 to WP-5 | As before (55 tests), unchanged results |
+| **Traceability (vision risk 6)** | 120 nights (basic, careless, with plan B, with orders): all 2,569 report lines link to logged events; story lines match their event's text and time; "Done" and "Did not happen" lines point to the matching completion or dropped event; every timeline mark matches its event |
+| Timeline | every crew member's lane starts at 21:00, has no gaps and runs to the end; caught crew are shown as caught from the moment of detention |
+| Scorecards and money | tasks done, times spotted and endings match the log; the money result equals ledger − expenses − lawyers |
+| Determinism | the same night always gives the same report |
+| Lessons | 1–3 per night; every night with a spotting gets a lesson linked to it |
