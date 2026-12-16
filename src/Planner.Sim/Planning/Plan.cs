@@ -12,6 +12,11 @@ public sealed class Plan
     private readonly Dictionary<string, List<string>> _waitsFor = new();
     private readonly Dictionary<string, int> _notBefore = new();
 
+    public const int MaxContingencies = 3;
+
+    /// <summary>Plan B cards, in the order the player made them.</summary>
+    public List<Contingency> Contingencies { get; } = new();
+
     /// <summary>Priority order of all objectives. A crew member works through their objectives in this order.</summary>
     public List<string> Order { get; } = new();
 
@@ -23,6 +28,7 @@ public sealed class Plan
         foreach (var (k, v) in _assignee) p._assignee[k] = v;
         foreach (var (k, v) in _waitsFor) p._waitsFor[k] = new List<string>(v);
         foreach (var (k, v) in _notBefore) p._notBefore[k] = v;
+        p.Contingencies.AddRange(Contingencies);
         return p;
     }
 
@@ -79,5 +85,6 @@ public sealed class Plan
             h.Add(NotBefore(id) ?? -1);
             foreach (var w in WaitsFor(id)) h.Add(w);
         }
+        foreach (var c in Contingencies) c.AddToHash(ref h);
     }
 }

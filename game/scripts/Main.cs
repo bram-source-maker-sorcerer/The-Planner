@@ -31,9 +31,16 @@ public partial class Main : Node2D
         var args = ParseArgs();
         _seed = args.TryGetValue("seed", out var s) ? ulong.Parse(s) : 1979UL;
         _mission = MissionLibrary.LoadMission("marina-club");
-        _plan = args.TryGetValue("plan", out var p) && p == "basic"
+        _plan = args.TryGetValue("plan", out var p) && p is "basic" or "careless"
             ? PlanValidator.AutoAssign(_mission)
             : new Plan(_mission.Objectives.Select(o => o.Id));
+        if (p == "careless")
+        {
+            _plan.Assign("distract_bartender", null);
+            _plan.Assign("watch_terrace", null);
+        }
+        if (args.TryGetValue("planb", out var pb) && pb == "alarm")
+            _plan.Contingencies.Add(new Contingency(TriggerKind.ClubAlarmed, null, null, null, ResponseKind.CallOff));
 
         _world = new WorldView();
         AddChild(_world);
@@ -103,8 +110,12 @@ public partial class Main : Node2D
 
     private ulong NightSeed => _seed + (ulong)_night * 7919UL;
 
+    private List<IssuedOrder>? _replayOrders;
+
     private void StartExecution()
     {
+        var replay = _replayOrders;
+        _replayOrders = null;
         _executing = true;
         _planning?.QueueFree();
         _planning = null;
@@ -112,7 +123,7 @@ public partial class Main : Node2D
         _planBar = null;
         _hud?.QueueFree();
 
-        _host = new SimHost(new Simulation(_mission, NightSeed, _plan));
+        _host = new SimHost(new Simulation(_mission, NightSeed, _plan, replayOrders: replay));
         _world.Init(_host);
         _world.Mode = ViewMode.Diorama;
         _world.PlanToShow = null;
@@ -124,7 +135,11 @@ public partial class Main : Node2D
         _hud.Init(_host);
         _hud.ModeRequested = SetMode;
         _hud.BackToPlanRequested = () => Callable.From(EnterPlanning).CallDeferred();
-        _hud.WatchAgainRequested = () => Callable.From(StartExecution).CallDeferred();
+        _hud.WatchAgainRequested = () =>
+        {
+            _replayOrders = _host.Sim.Orders.Issued.ToList(); // same night, same orders
+            Callable.From(StartExecution).CallDeferred();
+        };
         AddChild(_hud);
         FitCamera();
     }
@@ -217,6 +232,7 @@ public partial class Main : Node2D
             SetMode(v switch { "overlay" => ViewMode.DioramaWithBlueprint, "blueprint" => ViewMode.Blueprint, _ => ViewMode.Diorama });
         if (args.TryGetValue("select", out var who)) _world.Selected = _host.Sim.FindAgent(who);
         if (args.TryGetValue("objective", out var obj)) _planning?.Select(obj);
+        if (args.ContainsKey("scroll")) _planning?.ScrollToEnd();
         if (args.TryGetValue("zoom", out var zs))
         {
             float z = float.Parse(zs, System.Globalization.CultureInfo.InvariantCulture);

@@ -3,7 +3,8 @@
 | # | Issue | Impact | Planned fix |
 | --- | --- | --- | --- |
 | KI-1 | Characters can overlap; there is no avoidance between people yet | Two guests can stand on the same spot | WP-4 (local avoidance) |
-| KI-2 | The player cannot yet give orders during the mission | Only watching | WP-5 |
+| KI-2 | Orders cannot target a whole group other than "everyone" | Minor | Later |
+| KI-13 | Without the lookout, the 20 s word-of-mouth delay often makes a call-off arrive too late for whoever is in trouble | Intended (D4), but may feel harsh | Your feedback |
 | KI-3 | Partial success is rare: a caught crew member usually carries something essential | Mostly clean success or failure | WP-7 tuning / more crew roles |
 | KI-8 | The basic plan finishes in about 4.3 game minutes; the target is 5 to 8 | Slightly short | WP-7 tuning |
 | KI-11 | Guests passing through the service corridor are the main cause of failed basic plans, and the player has no direct counter yet | Some failures feel like bad luck | WP-5 (orders: wait, plan B) and WP-7 tuning |

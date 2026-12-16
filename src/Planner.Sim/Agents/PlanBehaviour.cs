@@ -39,11 +39,18 @@ public sealed class PlanBehaviour : IBehaviour
     private int _remainingWork;
     private bool _wasWorking;
     private bool _resumeWork;
+    private bool _orderedHold;
+    private long _holdUntil;
+    private long _braveUntil;
+    private bool _leavingOnOrder;
+    private string _exit = ExitPoint;
     private int _seenThreatVersion;
     private string? _reportedBlockFor;
     private string? _reportedWaitFor;
 
     public CrewStatus Status { get; private set; } = CrewStatus.StandingBy;
+    public bool IsLyingLow => _phase == Phase.LyingLow;
+    public bool IsHoldingOnOrder => _phase == Phase.LyingLow && _orderedHold;
     public string? CurrentObjective => _current;
     /// <summary>The latest event about this crew member, used to link the next event to its cause.</summary>
     public int? LastEventId { get; private set; }
@@ -87,9 +94,9 @@ public sealed class PlanBehaviour : IBehaviour
 
             case Phase.Fleeing:
                 if (agent.Activity == AgentActivity.Walking) return;
-                if (agent.WalkBlocked || agent.Tile(sim.Map) != sim.Map.Point(ExitPoint))
+                if (agent.WalkBlocked || agent.Tile(sim.Map) != sim.Map.Point(_exit))
                 {
-                    if (!sim.TrySendTo(agent, sim.Map.Point(ExitPoint), "slipping away", "lost my nerve", LastEventId, out _, logNoRoute: false))
+                    if (!sim.TrySendTo(agent, sim.Map.Point(_exit), _leavingOnOrder ? "getting out" : "slipping away", _leavingOnOrder ? "the job was called off" : "lost my nerve", LastEventId, out _, logNoRoute: false))
                         agent.BeginWait(sim.Clock.Tick + BlockedRetryTicks);
                     return;
                 }
@@ -97,21 +104,34 @@ public sealed class PlanBehaviour : IBehaviour
                 Status = CrewStatus.Gone;
                 _phase = Phase.Out;
                 agent.Intention = "gone";
-                LastEventId = sim.Log.Add(sim.Clock.Tick, EventKind.SlippedAway, agent.Id, $"{agent.Name} slips away from the club",
-                    "lost my nerve", LastEventId).Id;
+                LastEventId = _leavingOnOrder
+                    ? sim.Log.Add(sim.Clock.Tick, EventKind.GotAway, agent.Id,
+                        $"{agent.Name} gets away {(_exit == "jetty_end" ? "on the boat" : "in the car")}", "the job was called off", LastEventId).Id
+                    : sim.Log.Add(sim.Clock.Tick, EventKind.SlippedAway, agent.Id, $"{agent.Name} slips away from the club",
+                        "lost my nerve", LastEventId).Id;
                 agent.BeginWait(long.MaxValue);
                 return;
 
             case Phase.LyingLow:
                 if (agent.Activity == AgentActivity.Walking) return; // still ducking out of sight
-                if (sim.Security.ThreatFor(agent) != null)
+                if (_orderedHold && sim.Clock.Tick < _holdUntil)
                 {
+                    agent.Intention = "waiting, as ordered";
+                    agent.BeginWait(Math.Min(_holdUntil, sim.Clock.Tick + PollTicks));
+                    return;
+                }
+                bool brave = sim.Clock.Tick < _braveUntil;
+                if (!brave && sim.Security.ThreatFor(agent) != null)
+                {
+                    _orderedHold = false;
                     agent.Intention = "lying low until it passes";
                     agent.BeginWait(sim.Clock.Tick + PollTicks);
                     return;
                 }
+                string why = _orderedHold ? "the wait is over" : brave ? "ordered to carry on" : "the danger has passed";
+                _orderedHold = false;
                 LastEventId = sim.Log.Add(sim.Clock.Tick, EventKind.Decision, agent.Id,
-                    _wasWorking ? $"{agent.Name} goes back to work" : $"{agent.Name} carries on", "the danger has passed", LastEventId).Id;
+                    _wasWorking ? $"{agent.Name} goes back to work" : $"{agent.Name} carries on", why, LastEventId).Id;
                 if (_wasWorking)
                 {
                     _wasWorking = false;
@@ -235,6 +255,86 @@ public sealed class PlanBehaviour : IBehaviour
         if (_phase == Phase.AtSite) AtSite(sim, agent, tracker);
     }
 
+    // ---------- Orders (vision §11): high-level, carried out by the crew member themselves ----------
+
+    /// <summary>Stop and wait where you are (0 seconds = until told to carry on).</summary>
+    public void OrderWait(Simulation sim, Agent agent, int seconds, int causedBy)
+    {
+        if (_phase is Phase.Fleeing or Phase.Out) return;
+        LastEventId = causedBy;
+        if (_phase != Phase.LyingLow)
+        {
+            _wasWorking = _phase == Phase.Working;
+            if (_wasWorking) _remainingWork = (int)Math.Max(1, _workEndsTick - sim.Clock.Tick);
+            else if (_resumeWork) { _wasWorking = true; _resumeWork = false; }
+            agent.Interrupt();
+            _phase = Phase.LyingLow;
+        }
+        Status = CrewStatus.LyingLow;
+        _orderedHold = true;
+        _braveUntil = 0;
+        _holdUntil = seconds > 0 ? sim.Clock.Tick + seconds * SimClock.TicksPerSecond : long.MaxValue;
+        agent.Intention = "waiting, as ordered";
+        agent.BeginWait(sim.Clock.Tick + PollTicks);
+    }
+
+    /// <summary>Carry on now, even if the watchman is about (for the next 20 seconds).</summary>
+    public void OrderContinue(Simulation sim, Agent agent, int causedBy)
+    {
+        if (_phase is Phase.Fleeing or Phase.Out) return;
+        LastEventId = causedBy;
+        _braveUntil = sim.Clock.Tick + 20 * SimClock.TicksPerSecond;
+        _orderedHold = false;
+        _holdUntil = 0;
+        if (_phase == Phase.LyingLow) agent.Interrupt(); // re-think on this tick: the LyingLow case resumes the job
+    }
+
+    /// <summary>Give up the current objective (it will not happen) and move on to the next one.</summary>
+    public void OrderSkip(Simulation sim, Agent agent, int causedBy)
+    {
+        if (_phase is Phase.Fleeing or Phase.Out || sim.Objectives is not { } t) return;
+        LastEventId = causedBy;
+        if (_current != null && !t.IsDone(_current))
+            t.Drop(_current, $"{agent.Name} skipped it on your order", causedBy);
+        _current = null;
+        _wasWorking = false;
+        _resumeWork = false;
+        _orderedHold = false;
+        _phase = Phase.Choosing;
+        agent.Interrupt();
+    }
+
+    /// <summary>Do this objective next (it moves to the top of the priority order).</summary>
+    public void OrderDoNext(Simulation sim, Agent agent, string objectiveId, int causedBy)
+    {
+        if (_phase is Phase.Fleeing or Phase.Out || sim.Objectives is not { } t) return;
+        LastEventId = causedBy;
+        t.Plan.MoveInOrder(objectiveId, -t.Plan.Order.Count);
+        if (_phase is Phase.Choosing or Phase.Walking or Phase.AtSite && _current != objectiveId && (_current is null || !t.IsStarted(_current)))
+        {
+            _phase = Phase.Choosing;
+            agent.Interrupt();
+        }
+    }
+
+    /// <summary>The job is called off: leave by the nearest way out (the boat or the car park).</summary>
+    public void OrderLeave(Simulation sim, Agent agent, int causedBy)
+    {
+        if (_phase is Phase.Fleeing or Phase.Out) return;
+        LastEventId = causedBy;
+        sim.DropObjectivesOf(agent, "the job was called off", causedBy);
+        _leavingOnOrder = true;
+        var here = agent.Tile(sim.Map);
+        int Len(string point) => sim.Pathfinder.FindPath(here, sim.Map.Point(point))?.Count ?? int.MaxValue;
+        _exit = Len("jetty_end") <= Len(ExitPoint) ? "jetty_end" : ExitPoint;
+        _phase = Phase.Fleeing;
+        Status = CrewStatus.Fleeing;
+        _orderedHold = false;
+        agent.Interrupt();
+        if (!sim.TrySendTo(agent, sim.Map.Point(_exit), "getting out", "the job was called off", causedBy, out _, logNoRoute: false))
+            agent.BeginWait(sim.Clock.Tick + BlockedRetryTicks);
+    }
+
     private void ResumeWork(Simulation sim, Agent agent, ObjectiveTracker tracker)
     {
         _resumeWork = false;
@@ -310,13 +410,17 @@ public sealed class PlanBehaviour : IBehaviour
     {
         var sec = sim.Security;
         if (sec.Suspicion(agent) == 0) return false; // blending in: nothing to react to
+        if (sim.Clock.Tick < _braveUntil) return false; // told to carry on regardless
         var t = agent.Traits;
         var rng = sim.RandomFor(agent);
         int heat = sec.AttentionOn(agent) / 10;
         int alarmed = sec.Alert == AlertLevel.Alarmed ? 30 : 0;
         int keepGoing = t.Daring * 10 - heat - alarmed + rng.Range(0, 10);
         int lieLow = t.Composure * 10 + heat / 3 + (threat.FromLookout ? 35 : 0) + rng.Range(0, 10);
-        int slipAway = (10 - t.Composure) * 8 + heat / 2 - t.Loyalty * 4 + alarmed * 2 + rng.Range(0, 10);
+        // Decision D9: leaving the job is only an option once the club is alarmed.
+        int slipAway = sec.Alert == AlertLevel.Alarmed
+            ? (10 - t.Composure) * 8 + heat / 2 - t.Loyalty * 4 + alarmed * 2 + rng.Range(0, 10)
+            : int.MinValue;
         string source = threat.FromLookout ? " (warned over the radio)" : "";
 
         if (keepGoing >= lieLow && keepGoing >= slipAway)
@@ -371,5 +475,9 @@ public sealed class PlanBehaviour : IBehaviour
         h.Add(_remainingWork);
         h.Add(_seenThreatVersion);
         h.Add(_resumeWork);
+        h.Add(_orderedHold);
+        h.Add(_holdUntil);
+        h.Add(_braveUntil);
+        h.Add(_exit);
     }
 }

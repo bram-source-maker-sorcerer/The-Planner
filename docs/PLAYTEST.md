@@ -45,3 +45,13 @@
 - Crew react in character: Lou presses on, Dutch ducks out of sight and comes back, nervous crew may slip away.
 - Surprises (marked "!") can happen: a wandering guest, a locked door, a changed patrol, early fireworks, a late boat.
 - Every "Start the job" is a new night. "Watch again" replays the same night exactly.
+
+## New in this build (WP-5)
+
+- **Orders bar** at the bottom during the job: choose **To** (everyone or one crew member), then **Wait**,
+  **Carry on**, **Skip this task**, **Do next…**, **Plan B…** or **Call it off**.
+- The bar shows how orders travel: **by radio via Teddy** (about 3 s) when he is at his post, otherwise **by word of
+  mouth** (about 20 s). Crew follow orders in character: Lou may ignore an order to wait.
+- **Plan B** cards on the planning screen (scroll to the bottom of the plan): "If … then …". They act by themselves
+  when the moment comes, or when you choose them from the Plan B list during the job.
+- **Watch again** now replays the night including your orders.

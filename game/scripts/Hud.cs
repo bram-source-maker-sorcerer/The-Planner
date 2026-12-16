@@ -24,6 +24,7 @@ public partial class Hud : CanvasLayer
     private int _shownEvents = -1;
     private VBoxContainer _jobList = null!;
     private PanelContainer _banner = null!;
+    private OrdersBar? _orders;
     private Label _bannerText = null!;
     private string _jobKey = "";
     private bool _bannerShown;
@@ -96,6 +97,19 @@ public partial class Hud : CanvasLayer
         _feed.AddThemeConstantOverride("separation", 3);
         feedBox.AddChild(_feed);
 
+        // Orders bar (bottom centre)
+        if (host.Sim.Objectives != null)
+        {
+            _orders = new OrdersBar();
+            _orders.Init(host);
+            _orders.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+            _orders.OffsetLeft = -470;
+            _orders.OffsetRight = 470;
+            _orders.OffsetTop = -118;
+            _orders.OffsetBottom = -40;
+            AddChild(_orders);
+        }
+
         // Outcome banner
         _banner = UiKit.Panel(new Color(0.13f, 0.11f, 0.10f, 0.96f), Palette.Mustard, 20, 12);
         _banner.SetAnchorsPreset(Control.LayoutPreset.CenterTop);
@@ -120,9 +134,9 @@ public partial class Hud : CanvasLayer
         _detailsPanel = Panel();
         _detailsPanel.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
         _detailsPanel.OffsetTop = -190;
+        _detailsPanel.OffsetRight = 400;
         _detailsPanel.OffsetLeft = 14;
         _detailsPanel.OffsetBottom = -14;
-        _detailsPanel.OffsetRight = 420;
         AddChild(_detailsPanel);
         _details = Text("", 16, Palette.Cream);
         _details.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -132,7 +146,7 @@ public partial class Hud : CanvasLayer
         var help = Text("Space pause · 1 2 3 speed · B blueprint · F fit · drag or WASD to pan · wheel to zoom · click a character · bars show Attention",
             13, Palette.Cream.Darkened(0.3f));
         help.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
-        help.OffsetLeft = -760;
+        help.OffsetLeft = -900;
         help.OffsetTop = -30;
         help.OffsetRight = -14;
         help.HorizontalAlignment = HorizontalAlignment.Right;
@@ -150,6 +164,7 @@ public partial class Hud : CanvasLayer
     {
         var sim = _host.Sim;
         _clock.Text = sim.Clock.TimeTextWithSeconds(sim.Clock.Tick);
+        _orders?.Refresh();
         if (sim.Security.Enabled)
         {
             var level = sim.Security.Alert;
@@ -205,7 +220,7 @@ public partial class Hud : CanvasLayer
                     _bannerText.AddThemeColorOverride("font_color", sim.Outcome switch
                     {
                         MissionOutcome.Success => Palette.Good,
-                        MissionOutcome.PartialSuccess => Palette.Mustard,
+                        MissionOutcome.PartialSuccess or MissionOutcome.Aborted => Palette.Mustard,
                         _ => Palette.Bad,
                     });
                     _banner.Visible = true;
@@ -225,6 +240,9 @@ public partial class Hud : CanvasLayer
                     EventKind.ObjectiveCompleted or EventKind.MissionComplete or EventKind.DoorOpened => Palette.Good,
                     EventKind.ObjectiveStarted or EventKind.Complication or EventKind.AlertChanged or EventKind.Noticed => Palette.Mustard,
                     EventKind.Warning or EventKind.Distracted => Palette.TealLight.Lightened(0.3f),
+                    EventKind.OrderSent or EventKind.OrderReceived or EventKind.PlanB => new Color("b9c7f0"),
+                    EventKind.OrderRefused => Palette.Bad.Lightened(0.2f),
+                    EventKind.GotAway => Palette.Good,
                     _ => Palette.Cream,
                 };
                 string prefix = e.Kind == EventKind.Complication ? "! " : "";

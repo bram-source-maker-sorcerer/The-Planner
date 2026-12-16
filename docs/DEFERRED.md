@@ -15,5 +15,5 @@ Deferred means postponed, never cancelled. Each item names the milestone it is e
 | Optional campaign | TP-05 | M6 / Stage 3 |
 | Rival organizations, large reactive city, more districts | §18 | Stage 3 |
 | HQ-unlocked communication equipment affecting order channels | D4 | M3 |
-| Player orders during the mission (wait, change priority, plan B, abort) | §11 | WP-5 |
+| Player orders during the mission (wait, change priority, plan B, abort) | §11 | Delivered in WP-5 |
 | "Nerve" as a separate mechanic | OQ-1 | After G1 |

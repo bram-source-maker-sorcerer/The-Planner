@@ -23,6 +23,8 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | D4 | Orders travel through a channel (radio, lookout, line of sight), arrive with a short delay, and crew traits affect how they are followed; no fixed limit. Channel quality also depends on planning setup choices and, later, HQ-unlocked equipment |
 | D5 | No dry run on the planning screen: no predicted outcome or finish time is shown. Logic checks (contradictions in the plan itself) remain (16 Dec 2026) |
 | D6 | Lou becomes the getaway boat skipper: he brings the boat in on the signal; the ledger cannot leave without him (16 Dec 2026) |
+| D8 | Difficulty target: a sensible (basic) plan succeeds about 2 nights in 3 (16 Dec 2026) |
+| D9 | Crew only lose their nerve and leave the job when the club is Alarmed, never just from being watched (16 Dec 2026) |
 | D7 | Linking objectives (list on each card vs drawing arrows on the blueprint): decided after the Director plays Build 4 |
 | — | Engine Godot 4.8 (.NET) with C#; repository `bram-source-maker-sorcerer/The-Planner`; local copy in Documents\The Planner (16 Dec 2026) |
 | — | M0 + M1 authorised (16 Dec 2026): "Proceed with the first work packages" |
@@ -51,4 +53,8 @@ Approved decisions take precedence over earlier proposals. Never silently remove
 | T-18 | 2026-12-16 | Crew reactions scored from traits (daring keeps going, composure lies low and ducks out of sight, low nerve slips away), with a small seeded random element | Different characters act differently under the same conditions (vision §9) |
 | T-19 | 2026-12-16 | Five complications, 1–3 per night, drawn from the night's seed, announced in the feed the moment they happen | Understandable randomness (vision §17) |
 | T-20 | 2026-12-16 | Every "Start the job" is a new night (new seed); "Watch again" replays the same night exactly | Replays stay exact; retries meet new surprises |
+| T-21 | 2026-12-16 | Orders: Wait (optionally timed), Carry on, Skip this task, Do next, Plan B, Call it off; to one crew member or everyone | The high-level instruction set from vision §11 |
+| T-22 | 2026-12-16 | Channel (D4): radio via the lookout at his post = 3 s; otherwise word of mouth = 20 s. Very daring crew may ignore "wait"; timid crew may not dare "carry on" while hiding | Orders matter but never puppet the crew |
+| T-23 | 2026-12-16 | Plan B cards: up to 3; triggers club alarmed / someone (or a named crew member) caught / objective not done by a time; responses call it off / everyone lies low a minute / someone takes over an objective; fire once, automatically or on order | Abstract contingency conditions without programming (vision §7) |
+| T-24 | 2026-12-16 | Every order is recorded with its tick; "Watch again" replays the night including the orders | Exact replays for learning and for the after-action report |
 | T-10 | 2026-12-16 | Pause and speed are viewing controls and are not written to the mission event log; orders (WP-5) will be | Keeps "same plan + seed = same mission" true at every speed |

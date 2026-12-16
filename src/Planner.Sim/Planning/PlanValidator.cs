@@ -101,6 +101,15 @@ public static class PlanValidator
                 if (after > 3600) issues.Add(new(IssueLevel.Warning, $"{T(id)} is set to start more than an hour after the mission begins.", id));
             }
 
+        foreach (var c in plan.Contingencies)
+        {
+            if (c.Response == ResponseKind.Reassign && c.ReassignObjective is { } ro && c.ReassignTo is { } rt &&
+                defs[ro].Requirement is { Hard: true } hr && crew.TryGetValue(rt, out var m) && !hr.IsMetBy(m.Traits))
+                issues.Add(new(IssueLevel.Warning, $"Plan B gives {T(ro)} to {rt}, who cannot do it ({hr.Label} needed)."));
+            if (c.Trigger == TriggerKind.CrewCaught && c.Response == ResponseKind.Reassign && c.Crew == c.ReassignTo)
+                issues.Add(new(IssueLevel.Warning, $"Plan B gives work to {c.ReassignTo} when {c.ReassignTo} is caught."));
+        }
+
         var left = plan.Order.Where(id => !plan.IsAssigned(id) && !defs[id].Primary).Select(T).ToList();
         if (left.Count > 0) issues.Add(new(IssueLevel.Note, $"Not in the plan: {string.Join(", ", left)}."));
         foreach (var name in crew.Keys)
@@ -114,6 +123,8 @@ public static class PlanValidator
         // Structural findings break the job when the dry run fails; otherwise they only cost an optional objective.
         foreach (var s in structural)
             issues.Add(works ? s with { Level = IssueLevel.Warning, Text = s.Text + " That part of the plan will not happen." } : s);
+        if (outcome == MissionOutcome.Aborted)
+            issues.Add(new(IssueLevel.Problem, "A plan B card calls the job off even if nothing goes wrong: its deadline is too early."));
         if (outcome == MissionOutcome.Stalled && structural.Count == 0)
             issues.Add(new(IssueLevel.Problem, "The plan gets stuck: " + sim.OutcomeText[(sim.OutcomeText.IndexOf(':') + 2)..]));
         if (outcome == MissionOutcome.InProgress) issues.Add(new(IssueLevel.Problem, "The plan does not finish within 40 minutes."));

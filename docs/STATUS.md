@@ -1,6 +1,6 @@
 # Current status
 
-**16 Dec 2026: WP-1 to WP-4 complete.** Next is WP-5: orders during the mission (channel model, D4) and contingency ("plan B") cards.
+**16 Dec 2026: WP-1 to WP-5 complete.** Next is WP-6: the after-action report (timeline, causes, crew performance, lessons) and replay viewing.
 
 | Area | State |
 | --- | --- |
@@ -15,6 +15,9 @@
 | Outcomes: clean success, partial success, failed, stalled; banner and job panel | Done |
 | New night per attempt, exact replay with "Watch again" | Done |
 | Windows build | Built by GitHub Actions as a "Build N" release; latest copy in Documents\The Planner\Builds |
-| Orders during the mission, plan B cards, after-action report | Not started (WP-5, WP-6) |
+| Orders during the mission via radio or word of mouth (D4); crew follow in character | Done |
+| Plan B cards (up to 3), automatic or on order; calling the job off | Done |
+| "Watch again" replays the night with your orders | Done |
+| After-action report | Not started (WP-6) |
 
 Reports: `docs/reports/`.

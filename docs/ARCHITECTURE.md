@@ -57,6 +57,15 @@ tests/Planner.Sim.Tests ─ runs whole missions headless, checks determinism, ro
 - `Complications`: 1–3 of the mission's five possible surprises, timed by the night's seed, announced in the log.
 - `SimOptions.LogicOnly` (no surprises, nobody notices) is used by the plan checks only.
 
+## Orders and plan B (WP-5)
+
+- `OrderSystem`: the player's orders are queued with the tick they were given, sent at the next tick, travel
+  through the channel (radio via the lookout: 3 s, else word of mouth: 20 s) and are delivered to the crew, who may
+  refuse in character. Plan B cards (`Contingency`, part of the `Plan`) are checked every tick and fire once.
+- `PlanBehaviour` order handlers: wait (hold, optionally timed), carry on (resume, ignore danger for 20 s), skip
+  (drop the current objective), do next (priority to the top), leave (call it off: nearest way out).
+- `Simulation(..., replayOrders)` replays a night exactly, orders included.
+
 ## Folders
 
 | Path | Contents |

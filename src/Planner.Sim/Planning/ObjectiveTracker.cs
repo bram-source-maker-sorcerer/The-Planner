@@ -112,6 +112,9 @@ public sealed class ObjectiveTracker
         _sim.Log.Add(_sim.Clock.Tick, EventKind.ObjectiveDropped, -1, $"{_defs[id].Title} will not happen: {reason}", reason, causedBy, _defs[id].Point);
     }
 
+    /// <summary>A plan B gave a dropped objective to someone else: it can happen again.</summary>
+    internal void Undrop(string id) => _droppedTick.Remove(id);
+
     /// <summary>The objective is permanently out of reach: dropped, or waiting for something that was dropped.</summary>
     public bool IsLost(string id) => IsLost(id, new HashSet<string>());
 

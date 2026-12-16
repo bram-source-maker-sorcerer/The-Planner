@@ -22,6 +22,8 @@ public enum MissionOutcome
     Failed,
     /// <summary>The plan itself got stuck (nobody could continue), with nothing going wrong.</summary>
     Stalled,
+    /// <summary>The job was called off (by order or plan B) and the crew left.</summary>
+    Aborted,
 }
 
 /// <summary>
@@ -52,6 +54,7 @@ public sealed class Simulation
     public SimOptions Options { get; }
     public SecuritySystem Security { get; }
     public Complications Complications { get; }
+    public OrderSystem Orders { get; }
     public MissionOutcome Outcome { get; private set; } = MissionOutcome.InProgress;
     public long? OutcomeTick { get; private set; }
     public string OutcomeText { get; private set; } = "";
@@ -64,7 +67,7 @@ public sealed class Simulation
     /// <summary>Raised after every completed tick (tests and the after-action recorder listen here).</summary>
     public event Action<Simulation>? Stepped;
 
-    public Simulation(MissionDefinition mission, ulong seed, Plan? plan = null, SimOptions? options = null)
+    public Simulation(MissionDefinition mission, ulong seed, Plan? plan = null, SimOptions? options = null, IReadOnlyList<IssuedOrder>? replayOrders = null)
     {
         Mission = mission;
         Options = options ?? SimOptions.Full;
@@ -85,6 +88,7 @@ public sealed class Simulation
         }
         Security = new SecuritySystem(this, Options.Reactions && plan != null);
         Complications = new Complications(this, Options.Surprises && plan != null);
+        Orders = new OrderSystem(this, replayOrders);
         Log.Add(0, EventKind.MissionStarted, -1, $"{mission.Name} begins at {Clock.TimeText(0)}", "mission start");
     }
 
@@ -99,6 +103,7 @@ public sealed class Simulation
         long tick = Clock.Tick;
         foreach (var a in _agents) a.StorePrevious();
         Complications.Update();
+        if (Outcome == MissionOutcome.InProgress) Orders.BeginTick();
         foreach (var a in _agents)
         {
             if (a.Behaviour is PlanBehaviour pb && pb.WantsToReact(this, a)) a.Behaviour.Think(this, a);
@@ -174,6 +179,16 @@ public sealed class Simulation
                     EventKind.MissionComplete, "all main goals complete, not everyone got away");
             return;
         }
+        if (Orders.CalledOff)
+        {
+            if (crew.All(a => !a.IsActive))
+            {
+                int away = crew.Count(a => a.Condition == AgentCondition.Gone), caught = crew.Count - away;
+                SetOutcome(MissionOutcome.Aborted, $"Called off at {Clock.TimeText(Clock.Tick)}: {away} got away" + (caught > 0 ? $", {caught} caught." : "."),
+                    EventKind.PlanStalled, "the job was called off");
+            }
+            return;
+        }
         var lostGoal = Mission.Objectives.FirstOrDefault(o => o.Primary && Objectives.IsLost(o.Id));
         if (lostGoal != null && lostCrew.Count > 0)
         {
@@ -233,6 +248,7 @@ public sealed class Simulation
         Objectives?.AddToHash(ref h);
         Security.AddToHash(ref h);
         Complications.AddToHash(ref h);
+        Orders.AddToHash(ref h);
         h.Add(_quietSince);
         h.Add((int)Outcome);
         return h.Value;

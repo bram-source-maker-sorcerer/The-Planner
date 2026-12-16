@@ -24,6 +24,11 @@ public enum EventKind
     SlippedAway,
     ObjectiveDropped,
     Distracted,
+    OrderSent,
+    OrderReceived,
+    OrderRefused,
+    PlanB,
+    GotAway,
 }
 
 /// <summary>

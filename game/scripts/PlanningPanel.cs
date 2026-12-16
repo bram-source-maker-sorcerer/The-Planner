@@ -92,6 +92,8 @@ public partial class PlanningPanel : CanvasLayer
         RebuildCheck();
     }
 
+    public void ScrollToEnd() => Callable.From(() => _scroll.ScrollVertical = 100000).CallDeferred();
+
     public void Select(string? id)
     {
         Selected = id;
@@ -108,6 +110,7 @@ public partial class PlanningPanel : CanvasLayer
     private void FillBasic()
     {
         var basic = PlanValidator.AutoAssign(_mission);
+        basic.Contingencies.AddRange(_plan.Contingencies); // keep the player's plan B cards
         CopyInto(basic);
         Changed();
     }
@@ -129,6 +132,8 @@ public partial class PlanningPanel : CanvasLayer
             foreach (var w in source.WaitsFor(o.Id)) _plan.AddWait(o.Id, w);
             _plan.SetNotBefore(o.Id, source.NotBefore(o.Id));
         }
+        _plan.Contingencies.Clear();
+        _plan.Contingencies.AddRange(source.Contingencies);
     }
 
     private void RebuildCrew()
@@ -158,6 +163,79 @@ public partial class PlanningPanel : CanvasLayer
     {
         foreach (var c in _cards.GetChildren()) c.QueueFree();
         foreach (var id in _plan.Order) _cards.AddChild(Card(id));
+        _cards.AddChild(PlanBSection());
+    }
+
+    // ---------- Plan B cards (advanced level) ----------
+
+    private int _dTrigger, _dCrew, _dObjective, _dTime = 4, _dResponse, _dTakeObjective, _dTakeCrew;
+    private static readonly string[] Triggers = ["the club becomes alarmed", "someone is caught", "an objective is not done by…"];
+    private static readonly string[] Responses = ["call it off: everyone gets out", "everyone lies low for a minute", "someone else takes over an objective"];
+
+    private Control PlanBSection()
+    {
+        var box = UiKit.Panel(new Color(0.14f, 0.13f, 0.16f, 1f), new Color("b9c7f0").Darkened(0.3f), 12, 8);
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 6);
+        box.AddChild(col);
+        col.AddChild(UiKit.Text("PLAN B (optional)", 15, new Color("b9c7f0")));
+        col.AddChild(UiKit.Text("Prepare up to three “if this happens, do that” cards. They act by themselves when the moment comes, or when you order them during the job.", 13, Palette.Cream.Darkened(0.3f), wrap: true));
+
+        var clock = new SimClock(_mission.StartSecondOfDay);
+        for (int i = 0; i < _plan.Contingencies.Count; i++)
+        {
+            int index = i;
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 6);
+            row.AddChild(UiKit.Text($"{i + 1}. " + _plan.Contingencies[i].Describe(Title, clock), 14, Palette.Cream, wrap: true));
+            row.AddChild(UiKit.Button("x", () => { _plan.Contingencies.RemoveAt(index); Changed(); }, 12));
+            col.AddChild(row);
+        }
+        if (_plan.Contingencies.Count >= Plan.MaxContingencies) return box;
+
+        var ids = _mission.Objectives.Select(o => o.Id).ToList();
+        var titles = _mission.Objectives.Select(o => o.Title).ToList();
+        var crew = _mission.Crew.Select(c => c.Name).ToList();
+
+        var when = new HFlowContainer();
+        when.AddThemeConstantOverride("h_separation", 6);
+        when.AddChild(UiKit.Text("If", 14, Palette.Cream));
+        when.AddChild(UiKit.Choice(Triggers, _dTrigger, i => { _dTrigger = i; Callable.From(RebuildCards).CallDeferred(); }));
+        if (_dTrigger == 1)
+            when.AddChild(UiKit.Choice(new[] { "anyone" }.Concat(crew), _dCrew, i => _dCrew = i));
+        if (_dTrigger == 2)
+        {
+            when.AddChild(UiKit.Choice(titles, _dObjective, i => _dObjective = i));
+            when.AddChild(UiKit.Choice(StartTimes.Select(m => clock.TimeText(m * 60L * SimClock.TicksPerSecond)), _dTime, i => _dTime = i));
+        }
+        col.AddChild(when);
+
+        var then = new HFlowContainer();
+        then.AddThemeConstantOverride("h_separation", 6);
+        then.AddChild(UiKit.Text("then", 14, Palette.Cream));
+        then.AddChild(UiKit.Choice(Responses, _dResponse, i => { _dResponse = i; Callable.From(RebuildCards).CallDeferred(); }));
+        if (_dResponse == 2)
+        {
+            then.AddChild(UiKit.Choice(crew, _dTakeCrew, i => _dTakeCrew = i));
+            then.AddChild(UiKit.Text("takes over", 14, Palette.Cream));
+            then.AddChild(UiKit.Choice(titles, _dTakeObjective, i => _dTakeObjective = i));
+        }
+        col.AddChild(then);
+
+        col.AddChild(UiKit.Button("Add this plan B", () =>
+        {
+            var card = new Contingency(
+                (TriggerKind)_dTrigger,
+                _dTrigger == 1 && _dCrew > 0 ? crew[_dCrew - 1] : null,
+                _dTrigger == 2 ? ids[_dObjective] : null,
+                _dTrigger == 2 ? _mission.StartSecondOfDay + StartTimes[_dTime] * 60 : null,
+                (ResponseKind)_dResponse,
+                _dResponse == 2 ? ids[_dTakeObjective] : null,
+                _dResponse == 2 ? crew[_dTakeCrew] : null);
+            _plan.Contingencies.Add(card);
+            Changed();
+        }));
+        return box;
     }
 
     private Control Card(string id)

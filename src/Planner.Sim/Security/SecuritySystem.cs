@@ -293,6 +293,9 @@ public sealed class SecuritySystem
         _threatVersion[crew.Id]++;
     }
 
+    /// <summary>The crew member at the radio post (the lookout in position), if any.</summary>
+    public Agent? RadioPost() => Enabled || _sim.Objectives != null ? Lookout() : null;
+
     private Agent? Lookout()
     {
         var t = _sim.Objectives;
@@ -302,7 +305,7 @@ public sealed class SecuritySystem
             if (o.Effect?.Kind != "lookout" || !t.IsDone(o.Id) || t.CompletedBy(o.Id) is not int id) continue;
             var a = _sim.Agents[id];
             if (a.IsActive && Dist(a.Tile(_sim.Map), _sim.Map.Point(o.Point)) <= 2 &&
-                a.Behaviour is PlanBehaviour { Status: CrewStatus.StandingBy or CrewStatus.Working or CrewStatus.WaitingForOthers or CrewStatus.WaitingForTime })
+                a.Behaviour is PlanBehaviour { Status: CrewStatus.StandingBy or CrewStatus.Working or CrewStatus.WaitingForOthers or CrewStatus.WaitingForTime or CrewStatus.LyingLow })
                 return a;
         }
         return null;
